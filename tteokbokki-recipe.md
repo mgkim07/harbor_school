@@ -1,5 +1,9 @@
 # 떡볶이 레시피
 
+![완성된 떡볶이](https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Tteokbokki_making_process_step_5.jpg/1280px-Tteokbokki_making_process_step_5.jpg)
+
+*사진: Teemeah, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Tteokbokki_making_process_step_5.jpg), Wikimedia Commons*
+
 2~3인분 · 조리 시간 약 20분
 
 ## 재료
