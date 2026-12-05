@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고기 듬뿍 소고기 양지 미역국 (대용량 20인분)</title>
+<style>
+  :root { --ink:#2b2420; --muted:#6f625a; --line:#e8dfd6; --bg:#fbf8f4; --card:#fff; --accent:#9a3b1f; --soft:#f4ebe2; --warn:#fff4e5; --warnline:#f0c98a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif; line-height:1.7; word-break:keep-all; }
+  .hero { position:relative; max-width:1100px; margin:0 auto; }
+  .hero img { width:100%; display:block; aspect-ratio:16/9; object-fit:cover; }
+  .hero .cap { position:absolute; left:0; right:0; bottom:0; padding:48px 40px 28px; color:#fff; background:linear-gradient(transparent, rgba(20,12,8,.82)); }
+  .hero h1 { margin:0; font-size:clamp(26px,4.2vw,44px); line-height:1.25; letter-spacing:-.02em; }
+  .hero p { margin:8px 0 0; font-size:clamp(14px,1.8vw,18px); opacity:.92; }
+  main { max-width:760px; margin:0 auto; padding:32px 20px 80px; }
+  h2 { font-size:24px; margin:56px 0 16px; padding-bottom:8px; border-bottom:2px solid var(--line); letter-spacing:-.01em; }
+  h3 { font-size:17px; margin:20px 0 6px; color:var(--accent); }
+  .meta { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 8px; }
+  .meta span { background:var(--soft); border-radius:999px; padding:4px 14px; font-size:14px; }
+  .note { background:var(--warn); border:1px solid var(--warnline); border-radius:12px; padding:14px 18px; margin:16px 0; }
+  .note b { display:block; margin-bottom:4px; }
+  .tip { background:var(--soft); border-radius:12px; padding:12px 16px; margin:12px 0; font-size:15px; }
+  ul { padding-left:20px; margin:6px 0; }
+  li { margin:3px 0; }
+  .ing { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+  .ing div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; }
+  .ing h3 { margin-top:0; }
+  figure { margin:16px 0; }
+  figure img { width:100%; display:block; border-radius:14px; aspect-ratio:4/3; object-fit:cover; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 22px 14px; margin:22px 0; }
+  .step h3 { margin:0 0 4px; font-size:20px; color:var(--ink); display:flex; align-items:baseline; gap:10px; }
+  .step h3 .n { flex:none; width:32px; height:32px; border-radius:50%; background:var(--accent); color:#fff; font-size:16px; display:inline-grid; place-items:center; }
+  .step h3 .t { color:var(--muted); font-size:15px; font-weight:500; }
+  .step figure { margin:12px 0 10px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+  th, td { border-bottom:1px solid var(--line); padding:9px 6px; text-align:left; }
+  th { background:var(--soft); }
+  tr.total td { font-weight:700; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .grid2 figure { margin:0; }
+  @media (max-width:600px){ .grid2 { grid-template-columns:1fr; } .hero .cap { padding:28px 18px 16px; } }
+  footer { text-align:center; color:var(--muted); margin-top:48px; font-size:15px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <img src="images/00_thumbnail.jpg" alt="고기가 듬뿍 들어간 소고기 미역국 한 그릇과 큰 들통">
+  <div class="cap">
+    <h1>고기 듬뿍 소고기 양지 미역국</h1>
+    <p>대용량 20인분 · 한 솥 끓여두고 데워 먹는 레시피</p>
+  </div>
+</header>
+
+<main>
+  <div class="meta">
+    <span>🍲 완성량 약 10L (1인분 500ml)</span>
+    <span>⏱ 약 3시간 30분</span>
+    <span>🥩 양지 2kg + 사태 1kg</span>
+  </div>
+
+  <div class="note">
+    <b>⚠️ 먼저 확인하세요: 냄비</b>
+    <strong>16L 이상</strong> 들통이 필요합니다. 고기, 미역, 육수를 다 넣으면 거의 가득 찹니다.
+    큰 냄비가 없으면 <strong>8L 냄비 두 개</strong>에 모든 재료를 반씩 나눠 끓이세요.
+  </div>
+
+  <h2>재료</h2>
+  <figure><img src="images/01_ingredients.jpg" alt="양지, 사태, 건미역, 대파, 마늘, 국간장, 참기름"></figure>
+
+  <div class="ing">
+    <div>
+      <h3>고기 (총 3kg)</h3>
+      <ul><li>소고기 양지 <b>2kg</b></li><li>소고기 사태 <b>1kg</b></li></ul>
+    </div>
+    <div>
+      <h3>육수</h3>
+      <ul><li>물 12L</li><li>대파 3대</li><li>통마늘 15알</li><li>통후추 1큰술 (선택)</li></ul>
+    </div>
+    <div>
+      <h3>고기 무침 양념</h3>
+      <ul><li>국간장 5큰술</li><li>다진 마늘 2.5큰술</li><li>참기름 4큰술</li><li>후추 약간</li></ul>
+    </div>
+    <div>
+      <h3>국 재료와 양념</h3>
+      <ul><li>건미역 <b>130g</b></li><li>참기름 4큰술 (미역 볶기용)</li><li>다진 마늘 5큰술</li><li>국간장 7큰술 (먼저 넣는 양)</li><li>참치액 또는 액젓 4큰술 (먼저 넣는 양)</li><li>소금 약간</li></ul>
+    </div>
+  </div>
+
+  <div class="tip">💡 양이 많아지면 간이 실제보다 세게 느껴집니다. 그래서 양념은 4~6인분의 정확히 5배가 아니라 <b>70% 정도만 먼저 넣고</b> 맛을 보며 더하는 방식으로 적었어요.</div>
+
+  <h2>만드는 법</h2>
+
+  <section class="step">
+    <h3><span class="n">1</span>고기 손질 <span class="t">10분</span></h3>
+    <figure><img src="images/02_trim.jpg" alt="키친타월로 고기 핏물 닦기"></figure>
+    <ul>
+      <li>양지와 사태를 <b>500g 정도 덩어리</b>로 자릅니다. 너무 큰 덩어리는 속까지 익는 데 오래 걸려요.</li>
+      <li>키친타월로 겉면 핏물을 꾹꾹 눌러 닦아냅니다.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">2</span>고기 삶아 육수 내기 <span class="t">1시간 30분</span></h3>
+    <figure><img src="images/03_boil.jpg" alt="들통에서 고기를 삶으며 거품 걷어내기"></figure>
+    <ul>
+      <li>들통에 물 12L, 고기, 대파, 통마늘, 통후추를 넣고 센 불에 올립니다. 물이 많아서 끓기까지 20~30분 걸립니다.</li>
+      <li>끓어오르면 <b>거품을 꼼꼼히 걷어내세요.</b> 양이 많아 거품도 많이 나오니 5분 정도 계속 걷어냅니다.</li>
+      <li>중약불로 줄이고 뚜껑을 살짝 열어둔 채 <b>1시간 30분</b> 삶습니다.</li>
+      <li>사태 덩어리에 젓가락이 쑥 들어가면 다 익은 거예요.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">3</span>미역 불리기 <span class="t">고기 삶는 동안</span></h3>
+    <figure><img src="images/04_soak.jpg" alt="찬물에 미역 불리기"></figure>
+    <ul>
+      <li>큰 볼에 찬물을 넉넉히 받아 미역을 30분 불립니다. 130g이 불면 약 1.3~1.5kg이 됩니다.</li>
+      <li>바락바락 주물러 3번 헹구고 물기를 꽉 짠 뒤 먹기 좋게 자릅니다.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">4</span>육수 거르기와 고기 찢기 <span class="t">30분</span></h3>
+    <figure><img src="images/05_shred.jpg" alt="삶은 고기를 결대로 찢기"></figure>
+    <ul>
+      <li>고기를 건져 넓은 쟁반에 펼쳐 한 김 식힙니다.</li>
+      <li>육수는 체에 걸러 건더기를 버립니다. <b>약 10L</b>가 남으면 적당해요. 모자라면 물을 보충하세요.</li>
+      <li>식은 고기를 손가락 굵기로 <b>결대로 찢습니다.</b> 3kg이라 시간이 걸리니 위생장갑을 끼고 하면 편해요.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">5</span>고기 무치기 <span class="t">10분</span></h3>
+    <figure><img src="images/06_marinate.jpg" alt="찢은 고기를 양념에 무치기"></figure>
+    <ul>
+      <li>찢은 고기에 무침 양념(국간장 5큰술, 다진 마늘 2.5큰술, 참기름 4큰술, 후추)을 넣고 고루 무칩니다.</li>
+      <li>10분 정도 두어 간이 배게 합니다.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">6</span>미역 볶기 <span class="t">5~6분</span></h3>
+    <figure><img src="images/07_stirfry.jpg" alt="참기름에 미역 볶기"></figure>
+    <ul>
+      <li>육수를 다른 통에 잠시 옮기고 들통을 비웁니다.</li>
+      <li>들통에 참기름 4큰술을 두르고 중불에서 미역을 <b>5~6분</b> 볶습니다.</li>
+      <li>양이 많아 바닥에 눌어붙기 쉬우니 계속 뒤적여 주세요.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">7</span>끓이기 <span class="t">30~40분</span></h3>
+    <figure><img src="images/08_simmer.jpg" alt="들통 가득 끓고 있는 미역국"></figure>
+    <ul>
+      <li>볶은 미역에 육수 10L를 붓고, 무친 고기와 다진 마늘 5큰술을 넣습니다.</li>
+      <li>끓어오르면 중약불로 줄여 <b>30~40분</b> 끓입니다.</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <h3><span class="n">8</span>간 맞추기 <span class="t">5분</span></h3>
+    <figure><img src="images/09_season.jpg" alt="국물 맛을 보며 간 맞추기"></figure>
+    <ul>
+      <li>국간장 7큰술, 참치액 4큰술을 넣고 5분 끓인 뒤 맛을 봅니다.</li>
+      <li>싱거우면 <b>소금</b>으로 조금씩 맞추세요. 국간장을 더 넣으면 국물 색이 탁해집니다.</li>
+      <li>데워 먹을수록 국물이 졸아 간이 세지니 <b>처음엔 살짝 싱겁게</b> 맞추세요.</li>
+    </ul>
+  </section>
+
+  <h2>🔥 한 솥 오래 두고 먹는 법</h2>
+
+  <div class="grid2">
+    <figure><img src="images/10_store.jpg" alt="얼음물에 들통 식히고 통에 나눠 담기"></figure>
+    <figure><img src="images/11_reheat.jpg" alt="먹을 만큼만 작은 냄비에 데우기"></figure>
+  </div>
+
+  <h3>1. 처음 식힐 때는 빨리 식히세요 (중요)</h3>
+  <ul>
+    <li>큰 들통은 실온에서 식히는 데 반나절이 걸리고, 그동안 미지근한 온도에서 세균이 번식하기 쉽습니다.</li>
+    <li>개수대에 찬물이나 얼음물을 받아 들통을 담그고 가끔 저어주세요.</li>
+    <li>또는 바로 <b>여러 개의 통에 나눠 담아</b> 식힌 뒤 냉장고에 넣으세요.</li>
+  </ul>
+  <h3>2. 나눠서 보관하세요</h3>
+  <ul>
+    <li>들통째 두면 매번 전체를 다시 끓여야 하고, 미역이 너무 퍼집니다.</li>
+    <li><b>3~4일치는 냉장</b>하고, 나머지는 1~2인분씩 <b>냉동</b>하세요. 냉동하면 한 달까지 보관할 수 있어요.</li>
+  </ul>
+  <h3>3. 데워 먹을 때</h3>
+  <ul>
+    <li>먹을 만큼만 작은 냄비에 덜어 <b>한 번 팔팔 끓여서</b> 드세요.</li>
+    <li>국물이 졸았으면 물을 조금 넣고 소금으로 간을 다시 맞춥니다.</li>
+    <li>덜 때는 깨끗한 국자를 쓰세요. 먹던 숟가락이 들어가면 빨리 상합니다.</li>
+  </ul>
+  <h3>4. 맛 변화</h3>
+  <ul>
+    <li>첫날보다 <b>2~3일째가 가장 맛있습니다.</b> 고기와 미역 맛이 국물에 깊게 배요.</li>
+    <li>여러 번 데우면 미역이 흐물해지니, 냉동해둔 걸 꺼내 먹으면 처음 맛을 다시 즐길 수 있어요.</li>
+  </ul>
+
+  <h2>⏱ 전체 소요 시간</h2>
+  <table>
+    <tr><th>단계</th><th>시간</th></tr>
+    <tr><td>고기 손질</td><td>10분</td></tr>
+    <tr><td>고기 삶기 (미역 불리기와 동시에)</td><td>약 2시간 (끓기까지 포함)</td></tr>
+    <tr><td>고기 찢기, 무치기</td><td>30~40분</td></tr>
+    <tr><td>미역 볶고 끓이기, 간 맞추기</td><td>50분</td></tr>
+    <tr class="total"><td>합계</td><td>약 3시간 30분</td></tr>
+  </table>
+
+  <h2>🛒 장보기 메모</h2>
+  <ul>
+    <li>양지 2kg, 사태 1kg</li>
+    <li>건미역 130g (보통 한 봉지 50~100g이라 <b>두 봉지</b>는 사세요)</li>
+    <li>대파 3대, 통마늘 1통, 다진 마늘 약 8큰술 (마늘 2통 정도)</li>
+    <li>국간장, 참치액, 참기름은 넉넉히</li>
+  </ul>
+
+  <footer>맛있게 드세요! 🍲<br><small>이미지: GPT Image 2.6로 생성</small></footer>
+</main>
+</body>
+</html>
