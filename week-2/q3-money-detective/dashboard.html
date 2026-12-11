@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10월 가계부</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e4e4e0;
+  --grid: #ececec;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --bar: #257de0;
+  --bar-hover: #1757ac;
+  --income: #006c10;
+  --expense: #c42f30;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface-1: #191919;
+    --border: #2c2c2c;
+    --grid: #2a2a2a;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --bar: #338ced;
+    --bar-hover: #84b9f3;
+    --income: #3fcf55;
+    --expense: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --surface-1: #191919;
+  --border: #2c2c2c;
+  --grid: #2a2a2a;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --bar: #338ced;
+  --bar-hover: #84b9f3;
+  --income: #3fcf55;
+  --expense: #eb6263;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text-primary);
+  font-family: "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+header h1 { font-size: 26px; margin: 0 0 4px; font-weight: 700; }
+header p { margin: 0; color: var(--text-secondary); font-size: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.kpi .label { font-size: 13px; color: var(--text-secondary); }
+.kpi .value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.kpi .sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.grid2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
+h2 { font-size: 16px; margin: 0 0 4px; font-weight: 700; }
+.note { font-size: 12px; color: var(--text-secondary); margin: 0 0 16px; }
+/* category bars */
+.cat-row { display: grid; grid-template-columns: 116px 1fr 92px; align-items: center; gap: 10px; padding: 3px 0; border-radius: 6px; cursor: default; }
+.cat-row:hover { background: color-mix(in srgb, var(--bar) 8%, transparent); }
+.cat-name { font-size: 13px; text-align: right; color: var(--text-primary); white-space: nowrap; }
+.cat-track { height: 14px; }
+.cat-bar { height: 14px; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 2px; }
+.cat-row:hover .cat-bar { background: var(--bar-hover); }
+.cat-val { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.ess { font-size: 10px; font-weight: 600; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
+.cat-val b { color: var(--text-primary); font-weight: 600; }
+/* top3 */
+.top { list-style: none; margin: 0; padding: 0; }
+.top li { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--border); }
+.top li:first-child { border-top: 0; padding-top: 4px; }
+.rank { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: color-mix(in srgb, var(--bar) 14%, transparent); color: var(--text-primary); }
+.top .who { font-size: 15px; font-weight: 600; }
+.top .meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.top .amt { font-size: 18px; font-weight: 700; }
+.top .pct { font-size: 12px; color: var(--text-secondary); text-align: right; }
+/* daily */
+.daily-wrap { position: relative; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+.axis text { fill: var(--text-secondary); font-size: 15px; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--text-secondary); stroke-width: 1; opacity: .5; }
+.dbar { fill: var(--bar); }
+.dcol:hover .dbar { fill: var(--bar-hover); }
+.hit { fill: transparent; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); opacity: 0; transition: opacity .1s; min-width: 150px; z-index: 5; }
+.tip .t1 { font-weight: 700; margin-bottom: 4px; }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; color: var(--text-secondary); }
+.tip .row b { color: var(--text-primary); font-weight: 600; }
+details { margin-top: 12px; font-size: 13px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+td, th { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+td:first-child, th:first-child { text-align: left; }
+.full { margin-top: 12px; }
+/* detective report */
+.report { margin-top: 24px; display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; }
+.report .card { position: relative; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--text-secondary); margin-bottom: 10px; }
+.culprit-name { font-size: 28px; font-weight: 700; margin: 0; }
+.culprit-amt { font-size: 15px; margin: 6px 0 14px; color: var(--text-secondary); }
+.culprit-amt b { color: var(--expense); font-size: 20px; }
+.evidence { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.evidence li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px dashed var(--border); }
+.evidence li span:last-child { font-weight: 600; white-space: nowrap; }
+.accomplice { margin-top: 14px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+.accomplice b { color: var(--text-primary); }
+.ops { list-style: none; margin: 0; padding: 0; counter-reset: op; }
+.ops > li { counter-increment: op; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.ops > li:first-child { border-top: 0; padding-top: 0; }
+.ops > li::before { content: counter(op); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: var(--text-primary); color: var(--surface-1); }
+.op-title { font-weight: 700; font-size: 15px; }
+.op-body { font-size: 13px; color: var(--text-secondary); margin-top: 3px; line-height: 1.55; }
+.op-list { list-style: none; margin: 8px 0 2px; padding: 0; font-size: 12.5px; border: 1px solid var(--border); border-radius: 8px; }
+.op-list li { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border); align-items: baseline; }
+.op-list li:first-child { border-top: 0; }
+.op-list .d { color: var(--text-secondary); }
+.op-list .w { color: var(--text-primary); font-weight: 600; }
+.op-list .h { display: block; font-weight: 400; color: var(--text-secondary); font-size: 11.5px; }
+.op-list .a { font-weight: 600; white-space: nowrap; }
+.op-goal { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--income) 14%, transparent); color: var(--income); }
+@media (max-width: 760px) { .report { grid-template-columns: 1fr; } }
+footer { margin-top: 20px; font-size: 12px; color: var(--text-secondary); }
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .cat-row { grid-template-columns: 104px 1fr 84px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>2026년 10월 가계부</h1>
+    <p>budget.xlsx 내역 시트 기준 · 취소, 내 계좌 간 이체, 카드대금, 중복 결제 제외</p>
+  </header>
+
+  <section class="report" aria-label="탐정 보고서">
+    <div class="card">
+      <div class="eyebrow">🕵️ 탐정 보고서 · 이번 달 돈이 샌 범인</div>
+      <p class="culprit-name">식비·카페</p>
+      <p class="culprit-amt"><b id="cAmt"></b> · 선택 지출의 <span id="cPct"></span> · <span id="cCnt"></span></p>
+      <ul class="evidence" id="evidence"></ul>
+      <p class="accomplice" id="accomplice"></p>
+    </div>
+    <div class="card">
+      <div class="eyebrow">다음 달 작전 3가지</div>
+      <ol class="ops" id="ops"></ol>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="card kpi"><div class="label">총수입</div><div class="value" id="kIn"></div><div class="sub" id="kInSub"></div></div>
+    <div class="card kpi"><div class="label">총지출</div><div class="value" id="kOut"></div><div class="sub" id="kOutSub"></div></div>
+    <div class="card kpi"><div class="label">수입 − 지출</div><div class="value" id="kNet"></div><div class="sub">10월 남은 돈</div></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>카테고리별 지출 비율</h2>
+      <p class="note">총지출 대비 비율, 큰 순서</p>
+      <div id="cats"></div>
+    </div>
+    <div class="card">
+      <h2>가장 큰 지출 TOP 3</h2>
+      <p class="note">필수 지출(자동차·이동, 세금·보험, 주거, 사업 비용) 제외 · 단일 거래 기준</p>
+      <ol class="top" id="top"></ol>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>날짜별 지출 흐름</h2>
+    <p class="note">하루 지출 합계 (원) · 막대에 마우스를 올리면 그날 내역이 보입니다</p>
+    <div class="daily-wrap" id="dailyWrap">
+      <svg id="daily" role="img" aria-label="10월 날짜별 지출 막대 차트"></svg>
+      <div class="tip" id="tip"></div>
+    </div>
+    <details>
+      <summary>표로 보기</summary>
+      <table id="dailyTable"><thead><tr><th>날짜</th><th>지출</th><th>건수</th></tr></thead><tbody></tbody></table>
+    </details>
+  </section>
+
+  <footer>내역 198건 · 엑셀을 고친 뒤에는 이 페이지를 다시 만들어야 숫자가 바뀝니다.</footer>
+</main>
+
+<script>
+(() => {
+const ROWS = [[1, "버거킹 평택죽백D", "식비", -18600], [1, "롯데물산(주)", "쇼핑", -6000], [1, "롯데물산(주)롯데", "쇼핑", -13200], [1, "서수현", "수입", 880000], [1, "롯데물산(주)롯데", "쇼핑", -42000], [1, "한국도로공사 (하이패스)", "통행료", -1400], [1, "한국도로공사 (하이패스)", "통행료", -1330], [1, "한국도로공사 (하이패스)", "통행료", -1330], [1, "한국도로공사 (하이패스)", "통행료", -1330], [1, "용마터널주식회사 (하이패스)", "통행료", -1700], [1, "용마터널주식회사 (하이패스)", "통행료", -1700], [1, "화성광주고속도로 (하이패스)", "통행료", -1750], [1, "화성광주고속도로 (하이패스)", "통행료", -1330], [1, "화성광주고속도로 (하이패스)", "통행료", -770], [1, "화성광주고속도로 (하이패스)", "통행료", -350], [1, "한국도로공사 (하이패스)", "통행료", -2380], [1, "한국도로공사 (하이패스)", "통행료", -280], [2, "부가세 납부 (국고_브라이트 나인)", "세금·보험", -1306000], [2, "플러그링크", "전기차 충전", -3036], [2, "버거킹 통새우슈림프버거 외 2건 (토스페이먼츠)", "식비", -29100], [2, "메가박스", "문화·여가", -40000], [2, "폴바셋 수서역점", "카페·간식", -13400], [2, "코레일", "교통", -52300], [2, "어도비 (사업용 프로그램)", "사업 비용", -19800], [2, "플러그링크", "전기차 충전", -5305], [2, "용서고속도로 (하이패스)", "통행료", -700], [2, "용서고속도로 (하이패스)", "통행료", -560], [3, "한옥카페스테이", "카페·간식", -16000], [5, "(주)아성다이소", "생활용품", -2000], [5, "쿠팡", "쇼핑", -13400], [6, "세무법인혜움", "세금·보험", -110000], [6, "(주)유즈디자인", "수입", 1991000], [7, "소채원1673유한회", "식비", -54000], [7, "빵과당신", "카페·간식", -14700], [7, "신한카드캐시백", "캐시백·이자", 5000], [7, "한국도로공사 (하이패스)", "통행료", -2380], [7, "한국도로공사 (하이패스)", "통행료", -2380], [8, "박덕성", "수입", 924000], [8, "예탁금이용료 (미래에셋증권)", "캐시백·이자", 157], [8, "플러그링크", "전기차 충전", -3903], [9, "미오 스파클링 사케 3병 (NHNKCP)", "식비", -59940], [9, "플러그링크", "전기차 충전", -4244], [9, "배달의민족", "식비", -44000], [9, "시골청년사과", "식비", -28900], [9, "화계절", "식비", -14000], [9, "한국도로공사 (하이패스)", "통행료", -1610], [9, "한국도로공사 (하이패스)", "통행료", -1050], [11, "좋은날", "카페·간식", -18000], [11, "한국도로공사 (하이패스)", "통행료", -2520], [11, "한국도로공사 (하이패스)", "통행료", -2030], [11, "한국도로공사 (하이패스)", "통행료", -700], [12, "(주)아성다이소", "생활용품", -12000], [12, "우가온", "식비", -25000], [12, "국민연금 지역연금 자동이체", "세금·보험", -72354], [12, "건강보험 지역건강 자동이체", "세금·보험", -60742], [12, "(주)이건", "수입", 1056000], [12, "체크할인캐시백", "캐시백·이자", 2700], [12, "KT유선상품 자동납부", "통신", -23100], [12, "플러그링크", "전기차 충전", -3497], [12, "예탁금이용료 (NH투자증권)", "캐시백·이자", 27], [12, "한국도로공사 (하이패스)", "통행료", -1750], [12, "한국도로공사 (하이패스)", "통행료", -1750], [13, "자동차 내부 복원 계약금 (이상훈)", "자동차", -100000], [13, "현대모비스", "자동차", -35240], [13, "탑툰 (12,100원 → 할인 6,035원)", "문화·여가", -6035], [13, "한국도로공사 (하이패스)", "통행료", -10850], [14, "차지비", "전기차 충전", -3475], [14, "배달의민족", "식비", -45000], [14, "차지비", "전기차 충전", -19470], [14, "한국도로공사 (하이패스)", "통행료", -1330], [14, "한국도로공사 (하이패스)", "통행료", -1050], [14, "부산동서고속화도로 (하이패스)", "통행료", -2500], [14, "부산동서고속화도로 (하이패스)", "통행료", -2500], [14, "한국도로공사 (하이패스)", "통행료", -980], [14, "한국도로공사 (하이패스)", "통행료", -980], [15, "차지비", "전기차 충전", -6528], [15, "빵과당신", "카페·간식", -11300], [15, "약국 소화제 (주식회사 이지피)", "의료·건강", -15000], [15, "사랑과일", "식비", -20000], [15, "한국도로공사 (하이패스)", "통행료", -1330], [15, "한국도로공사 (하이패스)", "통행료", -1050], [15, "경남하이웨이 (하이패스)", "통행료", -1100], [15, "경남하이웨이 (하이패스)", "통행료", -1100], [15, "부산동서고속화도로 (하이패스)", "통행료", -2500], [15, "부산동서고속화도로 (하이패스)", "통행료", -1600], [16, "플러그링크", "전기차 충전", -3540], [16, "솔가 공식스토어", "의료·건강", -34600], [16, "차지비", "전기차 충전", -2069], [16, "한국도로공사 (하이패스)", "통행료", -10080], [16, "한국도로공사 (하이패스)", "통행료", -950], [17, "플러그링크", "전기차 충전", -2983], [17, "CU 평택서재에이", "카페·간식", -1800], [17, "송탄연탄불생고기", "식비", -105000], [17, "예금결산이자 (우리)", "캐시백·이자", 141], [17, "플러그링크", "전기차 충전", -9397], [17, "한국도로공사 (하이패스)", "통행료", -2520], [17, "한국도로공사 (하이패스)", "통행료", -1890], [18, "넷플릭스", "구독", -4000], [18, "아이스크림할인점", "카페·간식", -2800], [18, "쿠팡 (차량 부품)", "자동차", -91100], [18, "현대모비스", "자동차", -112920], [18, "배달의민족", "식비", -15500], [18, "배달의민족", "식비", -1990], [19, "플러그링크", "전기차 충전", -2582], [19, "(주)아성다이소", "생활용품", -3000], [19, "한국도로공사", "통행료", -1750], [19, "배달의민족", "식비", -28700], [19, "동삭센트럴약국", "의료·건강", -10500], [19, "열린성모이비인후과", "의료·건강", -43200], [19, "KT통신요금", "통신", -68020], [19, "한국도로공사 (하이패스)", "통행료", -2030], [19, "한국도로공사 (하이패스)", "통행료", -1120], [19, "한국도로공사 (하이패스)", "통행료", -280], [19, "한국도로공사 (하이패스)", "통행료", -1750], [20, "주식회사 디자인래드", "수입", 1243000], [20, "(주)필터페이퍼", "수입", 968000], [20, "공임나라송탄점", "자동차", -78000], [20, "공임나라송탄점", "자동차", -78000], [20, "미래에셋생명", "수입", 35700], [20, "체크할인캐시백", "캐시백·이자", 1300], [20, "자기계발 앱 구독 (구글플레이)", "구독", -40000], [21, "(주)소노스퀘어", "쇼핑", -35500], [21, "노웨어", "카페·간식", -41000], [21, "주식회사오브어", "수입", 880000], [21, "속초레몽", "식비", -71000], [21, "에버온", "전기차 충전", -3954], [21, "소노호텔앤리조트", "여행·숙박", -23800], [21, "서수현", "수입", 80000], [21, "생곡막국수", "식비", -42000], [21, "서수현", "수입", 800000], [21, "키다리식품", "식비", -2200], [21, "한화손해보험", "세금·보험", -70600], [21, "한국도로공사 (하이패스)", "통행료", -2940], [21, "한국도로공사 (하이패스)", "통행료", -1680], [21, "한국도로공사 (하이패스)", "통행료", -1680], [21, "서울-춘천고속도로 (하이패스)", "통행료", -2870], [22, "김광도", "수입", 100000], [22, "이미자강릉초당콩", "식비", -1000], [22, "이미자강릉초당콩", "식비", -51000], [22, "농업회사법인 주", "식비", -15200], [22, "호이베이커리", "카페·간식", -9800], [22, "CU 속", "카페·간식", -2500], [22, "숨은", "카페·간식", -20500], [22, "옛날전통육계장", "식비", -28000], [22, "소노호텔앤리조트", "여행·숙박", -8500], [22, "에버온", "전기차 충전", -14734], [22, "한국도로공사 (하이패스)", "통행료", -6300], [22, "한국도로공사 (하이패스)", "통행료", -1400], [23, "플러그링크", "전기차 충전", -9157], [24, "구글플레이 비즈니스 계정 유료 서비스", "사업 비용", -19500], [24, "나이스인프라 (주차)", "교통", -20000], [24, "쿠팡", "쇼핑", -24960], [24, "월세 (김영숙)", "주거", -1200000], [24, "자동차 내부 복원 (이상훈)", "자동차", -1200000], [24, "입출금통장 이자 (카카오뱅크)", "캐시백·이자", 84], [24, "한국도로공사 (하이패스)", "통행료", -3010], [24, "한국도로공사 (하이패스)", "통행료", -700], [24, "한국도로공사 (하이패스)", "통행료", -630], [25, "배달의민족 (33,500원 → 할인 21,473원)", "식비", -21473], [25, "플러그링크", "전기차 충전", -5007], [25, "한국도로공사 (하이패스)", "통행료", -11060], [26, "산더미 미성 돼", "식비", -37900], [26, "한국자동차환경협회", "전기차 충전", -7340], [26, "투썸플레이스 창", "카페·간식", -12000], [26, "롯데렌탈", "자동차", -704000], [26, "우연정식당", "식비", -24000], [26, "영상 편집 전자책 (나이스_머니포인트)", "사업 비용", -99800], [26, "한국자동차환경협회", "전기차 충전", -1460], [26, "뚜레쥬르 경남합천", "카페·간식", -30350], [26, "EV-LINE", "전기차 충전", -11280], [26, "한국도로공사 (하이패스)", "통행료", -9870], [26, "한국도로공사 (하이패스)", "통행료", -1750], [26, "한국도로공사 (하이패스)", "통행료", -1400], [26, "한국도로공사 (하이패스)", "통행료", -1260], [27, "너츠브라더", "카페·간식", -21500], [27, "이마트에브리데이", "생활용품", -3680], [27, "네이버플러스", "구독", -6500], [27, "네이버플러스", "구독", -4900], [27, "전자책 (NHNKCP)", "교육·도서", -15000], [27, "크레킷 (TESTO PROTOCOL)", "의료·건강", -47900], [28, "정남미명과", "카페·간식", -68000], [28, "마트킹", "생활용품", -77580], [28, "플러그링크", "전기차 충전", -10372], [29, "동삭센트럴약국", "의료·건강", -3500], [29, "열린성모이비인후과", "의료·건강", -9200], [30, "트레이더스 안성", "생활용품", -47920], [30, "주식회사제이플랜디자", "수입", 968000], [30, "디자인홈파베르(주)", "수입", 1518000], [30, "쿠팡", "쇼핑", -7890], [30, "한국도로공사 (하이패스)", "통행료", -2380], [30, "한국도로공사 (하이패스)", "통행료", -1750], [30, "용서고속도로 (하이패스)", "통행료", -700], [31, "생일 호텔 예약 (NHNKCP)", "여행·숙박", -168850], [31, "넥서스링크테크 (6,970원 → 할인 2,637원)", "전기차 충전", -2637], [31, "한국도로공사 (하이패스)", "통행료", -2380], [31, "한국도로공사 (하이패스)", "통행료", -2030], [31, "한국도로공사 (하이패스)", "통행료", -700], [31, "경기남부도로(주) (하이패스)", "통행료", -1000]]; // [day, 사용처, 카테고리, 금액]
+const won = n => n.toLocaleString('ko-KR') + '원';
+const man = n => (n >= 10000 ? (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만' : n.toLocaleString('ko-KR'));
+const DOW = ['일','월','화','수','목','금','토'];
+const dow = d => DOW[new Date(2026, 9, d).getDay()];
+
+const income = ROWS.filter(r => r[3] > 0), expense = ROWS.filter(r => r[3] < 0);
+const totIn = income.reduce((s, r) => s + r[3], 0);
+const totOut = -expense.reduce((s, r) => s + r[3], 0);
+document.getElementById('kIn').textContent = won(totIn);
+document.getElementById('kInSub').textContent = income.length + '건';
+document.getElementById('kOut').textContent = won(totOut);
+document.getElementById('kOutSub').textContent = expense.length + '건';
+const net = totIn - totOut;
+const kNet = document.getElementById('kNet');
+kNet.textContent = (net >= 0 ? '+' : '−') + won(Math.abs(net));
+kNet.style.color = net >= 0 ? 'var(--income)' : 'var(--expense)';
+
+// 필수 지출: 사업상 이동, 세금·보험, 주거, 사업 비용 → 수사·TOP 3 대상에서 제외
+const ESSENTIAL = ['자동차', '통행료', '전기차 충전', '교통', '세금·보험', '주거', '사업 비용'];
+const optional = expense.filter(r => !ESSENTIAL.includes(r[2]));
+const optOut = -optional.reduce((s, r) => s + r[3], 0);
+const essOut = totOut - optOut;
+
+// detective report (모든 숫자는 ROWS에서 계산)
+const pick = f => { const x = optional.filter(f); return { n: x.length, sum: -x.reduce((s, r) => s + r[3], 0) }; };
+const inCat = (...cs) => r => cs.includes(r[2]);
+const food = pick(inCat('식비', '카페·간식'));
+const meal = pick(inCat('식비'));
+const cafe = pick(inCat('카페·간식'));
+const baemin = pick(r => r[1].includes('배달의민족'));
+const bigMeal = pick(r => r[2] === '식비' && r[3] <= -50000);
+const shop = pick(inCat('쇼핑', '생활용품'));
+const coupang = pick(r => r[1].includes('쿠팡'));
+const etc = pick(inCat('기타'));
+const sub = pick(inCat('구독'));
+const etcRows = optional.filter(r => r[2] === '기타');
+const subByName = Object.entries(optional.filter(r => r[2] === '구독').reduce((m, r) => {
+  (m[r[1]] ||= { n: 0, sum: 0 }); m[r[1]].n++; m[r[1]].sum -= r[3]; return m; }, {})).sort((a, b) => b[1].sum - a[1].sum);
+const pct = v => (v / optOut * 100).toFixed(1) + '%';
+const roundMan = v => Math.round(v / 10000).toLocaleString('ko-KR') + '만원';
+const goal = (v, rate) => roundMan(Math.round(v * rate / 10000) * 10000);
+
+document.getElementById('cAmt').textContent = won(food.sum);
+document.getElementById('cPct').textContent = pct(food.sum);
+document.getElementById('cCnt').textContent = food.n + '건';
+document.getElementById('evidence').innerHTML = [
+  [`식비 ${meal.n}건 (외식·배달·술 포함)`, meal.sum],
+  [`카페·간식 ${cafe.n}건`, cafe.sum],
+  [`배달의민족 ${baemin.n}건 (식비에 포함)`, baemin.sum],
+  [`한 번에 5만원 넘게 쓴 식비 ${bigMeal.n}건 (식비에 포함)`, bigMeal.sum],
+].map(([k, v]) => `<li><span>${k}</span><span>${won(v)}</span></li>`).join('');
+document.getElementById('accomplice').innerHTML =
+  `<b>공범:</b> 쇼핑·생활용품 ${shop.n}건 ${roundMan(shop.sum)} (선택 지출의 ${pct(shop.sum)}), 이 중 쿠팡 ${coupang.n}건.<br>` +
+  `<b>용의선상 제외:</b> 자동차·이동비, 세금·보험, 주거, 사업 비용 ${roundMan(essOut)}은 사업과 생활에 꼭 필요한 지출이라 수사 대상에서 뺐습니다. 남은 선택 지출은 ${roundMan(optOut)}입니다.`;
+
+const ops = [
+  ['식비·카페 주간 예산',
+   `이번 달 식비·카페는 주당 약 ${roundMan(food.sum / 31 * 7)}이었습니다. 월요일마다 주간 예산을 정하고, 카페·간식(${cafe.n}건)은 주 2회, 배달은 주 1회로 줄입니다.`,
+   `목표: 식비·카페 월 ${goal(food.sum, 0.8)} 이하`],
+  ['쇼핑은 하루 묵히기',
+   `쇼핑·생활용품이 ${shop.n}건 ${roundMan(shop.sum)}이었습니다. 장바구니에 넣은 물건은 하루 지나서 결제하고, 생필품은 한 번에 몰아서 삽니다.`,
+   `목표: 쇼핑·생활용품 월 ${goal(shop.sum, 0.8)} 이하`],
+  etc.n ? ['정체불명 결제 잡기',
+   `'기타' ${etc.n}건 ${roundMan(etc.sum)}은 결제대행사(PG) 이름만 찍혀 실제 가게를 알 수 없습니다. 카드 앱이나 토스 상세 내역에서 가게를 찾아 카테고리를 붙입니다.` +
+   `<ul class="op-list">` + [...etcRows].sort((a, b) => a[0] - b[0]).map(r =>
+     `<li><span class="d">10/${r[0]} (${dow(r[0])})</span><span class="w">${r[1]}</span><span class="a">${won(-r[3])}</span></li>`).join('') + `</ul>`,
+   `목표: '기타' 0건`]
+  : ['구독·앱 결제 다이어트',
+   `정체불명이던 '기타' 결제는 모두 주인을 찾았습니다 ✓ 다음 타깃은 매달 자동으로 빠지는 구독·앱 결제 ${sub.n}건 ${roundMan(sub.sum)}입니다. 쓰지 않는 것은 해지하고, 겹치는 서비스는 하나로 줄입니다.` +
+   `<ul class="op-list">` + subByName.map(([name, v]) =>
+     `<li><span class="d">${v.n}건</span><span class="w">${name}</span><span class="a">${won(v.sum)}</span></li>`).join('') + `</ul>`,
+   `목표: 구독·앱 결제 월 ${goal(sub.sum, 0.6)} 이하`],
+];
+document.getElementById('ops').innerHTML = ops.map(([t, b, g]) =>
+  `<li><div><div class="op-title">${t}</div><div class="op-body">${b}</div><span class="op-goal">${g}</span></div></li>`).join('');
+
+// categories
+const cat = {};
+expense.forEach(r => { (cat[r[2]] ||= { sum: 0, n: 0 }); cat[r[2]].sum -= r[3]; cat[r[2]].n++; });
+const cats = Object.entries(cat).sort((a, b) => b[1].sum - a[1].sum);
+const maxCat = cats[0][1].sum;
+document.getElementById('cats').innerHTML = cats.map(([k, v]) => {
+  const pct = v.sum / totOut * 100;
+  return `<div class="cat-row" title="${k} · ${won(v.sum)} · ${v.n}건">
+    <div class="cat-name">${k}${ESSENTIAL.includes(k) ? '<span class="ess">필수</span>' : ''}</div>
+    <div class="cat-track"><div class="cat-bar" style="width:${v.sum / maxCat * 100}%"></div></div>
+    <div class="cat-val"><b>${pct.toFixed(1)}%</b> · ${man(v.sum)}</div></div>`;
+}).join('');
+
+// top 3
+const top = [...optional].sort((a, b) => a[3] - b[3]).slice(0, 3);
+document.getElementById('top').innerHTML = top.map((r, i) => `<li>
+  <div class="rank">${i + 1}</div>
+  <div><div class="who">${r[1]}</div><div class="meta">10월 ${r[0]}일 (${dow(r[0])}) · ${r[2]}</div></div>
+  <div><div class="amt">${won(-r[3])}</div><div class="pct">선택 지출의 ${(-r[3] / optOut * 100).toFixed(1)}%</div></div></li>`).join('');
+
+// daily
+const days = Array.from({ length: 31 }, (_, i) => ({ d: i + 1, sum: 0, items: [] }));
+expense.forEach(r => { const o = days[r[0] - 1]; o.sum -= r[3]; o.items.push(r); });
+const W = 1000, H = 320, m = { t: 12, r: 8, b: 34, l: 64 };
+const iw = W - m.l - m.r, ih = H - m.t - m.b;
+const maxD = Math.max(...days.map(o => o.sum));
+const step = maxD > 2e6 ? 500000 : 250000;
+const yMax = Math.ceil(maxD / step) * step;
+const y = v => m.t + ih - v / yMax * ih;
+const bw = iw / 31, gap = 2, barW = Math.max(4, bw - gap * 2 - 4);
+let svg = `<g class="axis">`;
+for (let v = 0; v <= yMax; v += step) {
+  svg += `<line class="gridline" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`;
+  svg += `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v === 0 ? '0' : (v / 10000).toLocaleString('ko-KR') + '만'}</text>`;
+}
+days.forEach((o, i) => {
+  if (o.d === 1 || o.d % 5 === 0) svg += `<text x="${m.l + bw * i + bw / 2}" y="${H - 8}" text-anchor="middle">${o.d}일</text>`;
+});
+svg += `</g>`;
+days.forEach((o, i) => {
+  const x = m.l + bw * i + (bw - barW) / 2;
+  const h = o.sum ? Math.max(1.5, ih - (y(o.sum) - m.t)) : 0;
+  const top = m.t + ih - h, r = Math.min(4, barW / 2, h);
+  const path = h ? `M${x},${m.t + ih} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${m.t + ih} Z` : '';
+  svg += `<g class="dcol" data-i="${i}"><rect class="hit" x="${m.l + bw * i}" y="${m.t}" width="${bw}" height="${ih}"/>${path ? `<path class="dbar" d="${path}"/>` : ''}</g>`;
+});
+svg += `<line class="baseline" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+const svgEl = document.getElementById('daily');
+svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+svgEl.innerHTML = svg;
+
+const tip = document.getElementById('tip'), wrap = document.getElementById('dailyWrap');
+svgEl.querySelectorAll('.dcol').forEach(g => {
+  g.addEventListener('mousemove', e => {
+    const o = days[+g.dataset.i];
+    const items = [...o.items].sort((a, b) => a[3] - b[3]);
+    const shown = items.slice(0, 5).map(r => `<div class="row"><span>${r[1].length > 14 ? r[1].slice(0, 14) + '…' : r[1]}</span><b>${(-r[3]).toLocaleString('ko-KR')}</b></div>`).join('');
+    tip.innerHTML = `<div class="t1">10월 ${o.d}일 (${dow(o.d)}) · ${won(o.sum)}</div>` +
+      (items.length ? shown + (items.length > 5 ? `<div class="row"><span>외 ${items.length - 5}건</span></div>` : '') : '<div class="row"><span>지출 없음</span></div>');
+    const b = wrap.getBoundingClientRect();
+    let left = e.clientX - b.left + 14, topY = e.clientY - b.top - 10;
+    tip.style.opacity = 1;
+    if (left + tip.offsetWidth > b.width) left = e.clientX - b.left - tip.offsetWidth - 14;
+    tip.style.left = Math.max(0, left) + 'px'; tip.style.top = Math.max(0, topY) + 'px';
+  });
+  g.addEventListener('mouseleave', () => tip.style.opacity = 0);
+});
+document.querySelector('#dailyTable tbody').innerHTML = days.map(o => `<tr><td>10월 ${o.d}일 (${dow(o.d)})</td><td>${o.sum.toLocaleString('ko-KR')}</td><td>${o.items.length}</td></tr>`).join('');
+})();
+</script>
+</body>
+</html>
