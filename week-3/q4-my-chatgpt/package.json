@@ -1,0 +1,12 @@
+{
+  "name": "invincible-positive-man",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "express": "^5.3.0"
+  }
+}
