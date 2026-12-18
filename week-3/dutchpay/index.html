@@ -65,6 +65,7 @@
   .tx { font-size: 19px; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: #fff3c4; display: flex; justify-content: space-between; }
   .tx span::before { content: "💐 "; }
   .muted { color: #9a3d63; font-size: 14px; }
+  .copy { width: 100%; margin-top: 16px; padding: 14px; font-size: 20px; }
 </style>
 </head>
 <body>
@@ -119,6 +120,38 @@ function settle(people, rounds) {
   console.assert(s.A === 3334 && s.B === 3333 && s.C === 3333, 'remainder', s);
   const np = settle(['A', 'B'], [{ amount: 10000, attendees: ['A', 'B'], payer: '' }]);
   console.assert(np.owe.A === 0 && np.tx.length === 0, 'no payer', np);
+  const txt = settleText(['A', 'B'], [{ title: '1차', place: '', amount: 10000, attendees: ['A', 'B'], payer: 'A' }]);
+  console.assert(txt.includes('B → A 5,000원') && txt.includes('1차 10,000원 (A 결제, 2명)'), 'text', txt);
+}
+
+// 단톡방에 붙여 넣을 정산 문구
+function settleText(people, rounds) {
+  const { owe, tx } = settle(people, rounds);
+  const used = rounds.filter(r => r.amount);
+  return [
+    '🌺 더치페이 정산 🌺',
+    `총 ${won(used.reduce((s, r) => s + r.amount, 0))}`,
+    '',
+    ...used.map(r => {
+      const n = r.attendees.filter(p => people.includes(p)).length;
+      const head = `${r.title}${r.place ? ' ' + r.place : ''} ${won(r.amount)}`;
+      return people.includes(r.payer) ? `${head} (${r.payer} 결제, ${n}명)` : `${head} (결제한 사람 없음 · 정산 제외)`;
+    }),
+    '',
+    '💰 각자 낼 돈',
+    ...people.map(p => `${p} ${won(owe[p])}`),
+    '',
+    '💸 보낼 돈',
+    ...(tx.length ? tx.map(t => `${t.from} → ${t.to} ${won(t.amt)}`) : ['보낼 돈이 없어요']),
+    '',
+    '아저씨들의 우정은 디질때까지!',
+    '청춘은 바로 지금!',
+  ].join('\n');
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch { prompt('자동 복사가 안 돼요. 아래 글을 복사해 주세요.', text); return false; }
 }
 
 const newRound = (i, people) => ({ id: Date.now() + Math.random(), title: `${i}차`, place: '', amount: 0, attendees: [...people], payer: people[0] || '' });
@@ -130,6 +163,7 @@ function App() {
   const [people, setPeople] = useState(saved?.people || []);
   const [rounds, setRounds] = useState(saved?.rounds || [newRound(1, [])]);
   const [name, setName] = useState('');
+  const [copied, setCopied] = useState(false);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ people, rounds })); } catch {} }, [people, rounds]);
 
   const addPerson = () => {
@@ -216,6 +250,9 @@ function App() {
       <h2 style=${{ marginTop: 20 }}>누가 누구에게</h2>
       ${tx.length ? tx.map((t, i) => html`<div class="tx" key=${i}><span>${t.from} → ${t.to}</span><b>${won(t.amt)}</b></div>`)
         : html`<div class="muted">보낼 돈이 없어요.</div>`}
+      <button class="copy" onClick=${async () => { if (await copyText(settleText(people, rounds))) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
+        ${copied ? '✅ 복사됐어요! 단톡방에 붙여 넣으세요' : '📋 정산 문구 복사하기'}
+      </button>
     </section>`}
   </main>`;
 }
