@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>더치페이 계산기</title>
+<meta name="claude:search" content="모임에서 여러 차수로 쓴 돈을 사람별로 나누고 누가 누구에게 얼마 보낼지 계산하는 더치페이 정산 계산기입니다. 꽃무늬와 화려한 색의 B급 감성 디자인이고, 당첨자를 정산에서 빼 주는 행운의 돌림판과 단톡방용 정산 문구 복사 버튼이 있습니다. N빵 계산기, 정산기라고도 부릅니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@700&display=swap">
 <style>
   * { box-sizing: border-box; }
@@ -76,10 +77,11 @@
 </head>
 <body>
 <div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script type="module">
-import React, { useState, useEffect } from 'https://esm.sh/react@18.3.1';
-import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
-import htm from 'https://esm.sh/htm@3.1.1';
+const { useState, useEffect } = React;
 const html = htm.bind(React.createElement);
 // 단어마다 첫 글자를 크게
 const Slogan = ({ text }) => html`<p>${text.split(' ').map((w, i) => html`${i ? ' ' : ''}<span class="word"><b class="first">${w[0]}</b>${w.slice(1)}</span>`)}</p>`;
@@ -172,8 +174,7 @@ function settleText(people, rounds, lucky) {
 }
 
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; }
-  catch { prompt('자동 복사가 안 돼요. 아래 글을 복사해 주세요.', text); return false; }
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
 const COLORS = ['#ff6fa8', '#ffd84d', '#5fd17f', '#6fb8ff', '#ff9a4d', '#c78bff'];
@@ -244,14 +245,18 @@ function App() {
   };
   const update = (id, patch) => setRounds(rounds.map(r => r.id === id ? { ...r, ...patch } : r));
   const toggle = (r, p) => update(r.id, { attendees: r.attendees.includes(p) ? r.attendees.filter(x => x !== p) : people.filter(x => x === p || r.attendees.includes(x)) });
-  const reset = () => { if (confirm('모두 지울까요?')) { setPeople([]); setRounds([newRound(1, [])]); setLucky(''); } };
+  const [asking, setAsking] = useState(false);
+  const [manual, setManual] = useState('');
+  const reset = () => { setPeople([]); setRounds([newRound(1, [])]); setLucky(''); setAsking(false); };
 
   const { owe, paid, tx } = settle(people, rounds, lucky);
   const total = rounds.reduce((s, r) => s + r.amount, 0);
   const noPayer = rounds.filter(r => r.amount && !people.includes(r.payer));
 
   return html`<main>
-    <div class="row"><h1 class="grow">🌺 더치페이 계산기 🌺</h1><button class="ghost" onClick=${reset}>초기화</button></div>
+    <div class="row"><h1 class="grow">🌺 더치페이 계산기 🌺</h1>${asking
+      ? html`<span class="muted">모두 지울까요?</span><button class="ghost" onClick=${reset}>지우기</button><button class="ghost" onClick=${() => setAsking(false)}>취소</button>`
+      : html`<button class="ghost" onClick=${() => setAsking(true)}>초기화</button>`}</div>
     <div class="banner">
       <${Slogan} text="아저씨들의 우정은 디질때까지" />
       <${Slogan} text="청춘은 바로 지금" />
@@ -319,14 +324,16 @@ function App() {
       <h2 style=${{ marginTop: 20 }}>누가 누구에게</h2>
       ${tx.length ? tx.map((t, i) => html`<div class="tx" key=${i}><span>${t.from} → ${t.to}</span><b>${won(t.amt)}</b></div>`)
         : html`<div class="muted">보낼 돈이 없어요.</div>`}
-      <button class="copy" onClick=${async () => { if (await copyText(settleText(people, rounds, lucky))) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
+      <button class="copy" onClick=${async () => { const t = settleText(people, rounds, lucky); if (await copyText(t)) { setManual(''); setCopied(true); setTimeout(() => setCopied(false), 2000); } else setManual(t); }}>
         ${copied ? '✅ 복사됐어요! 단톡방에 붙여 넣으세요' : '📋 정산 문구 복사하기'}
       </button>
+      ${manual && html`<p class="muted">자동 복사가 막혔어요. 아래 글을 길게 눌러 복사해 주세요.</p>
+        <textarea readonly rows="12" aria-label="정산 문구" style=${{ width: '100%', font: 'inherit', fontSize: 14 }} onFocus=${e => e.target.select()}>${manual}</textarea>`}
     </section>`}
   </main>`;
 }
 
-createRoot(document.getElementById('root')).render(html`<${App} />`);
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
 </script>
 </body>
 </html>
