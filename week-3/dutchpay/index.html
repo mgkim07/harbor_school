@@ -85,10 +85,12 @@ const html = htm.bind(React.createElement);
 const Slogan = ({ text }) => html`<p>${text.split(' ').map((w, i) => html`${i ? ' ' : ''}<span class="word"><b class="first">${w[0]}</b>${w.slice(1)}</span>`)}</p>`;
 const won = n => n.toLocaleString('ko-KR') + '원';
 
-// 원 단위로 나누고 나머지 원은 앞사람부터 1원씩
-function shares(amount, attendees) {
-  const n = attendees.length, base = Math.floor(amount / n), r = amount - base * n;
-  return Object.fromEntries(attendees.map((p, i) => [p, base + (i < r ? 1 : 0)]));
+// 1인 몫은 10원 단위로 내림하고, 남는 자투리(10원 단위 아래)는 remainderTo(보통 결제한 사람)가 낸다
+const perHead = (amount, n) => Math.floor(amount / n / 10) * 10;
+function shares(amount, attendees, remainderTo) {
+  const base = perHead(amount, attendees.length), s = Object.fromEntries(attendees.map(p => [p, base]));
+  s[remainderTo] = (s[remainderTo] || 0) + amount - base * attendees.length;
+  return s;
 }
 
 // 차수를 나눠 낼 사람: 돌림판 당첨자(lucky)는 빼되, 당첨자 혼자 간 차수는 어쩔 수 없이 본인이 낸다
@@ -105,7 +107,8 @@ function settle(people, rounds, lucky) {
     const att = splitters(r, people, lucky);
     // 결제한 사람이 없는 차수는 낼 금액에도 넣지 않는다 (넣으면 송금 합이 안 맞음)
     if (!att.length || !r.amount || !people.includes(r.payer)) continue;
-    const s = shares(r.amount, att);
+    // 결제한 사람이 면제된 당첨자면 자투리는 나눠 내는 첫 사람이 낸다
+    const s = shares(r.amount, att, r.payer === lucky && !att.includes(lucky) ? att[0] : r.payer);
     for (const p in s) owe[p] += s[p];
     paid[r.payer] += r.amount;
   }
@@ -129,8 +132,10 @@ function settle(people, rounds, lucky) {
   ]);
   console.assert(t.owe.A === 20000 && t.owe.C === 10000, 'owe', t);
   console.assert(t.tx.length === 1 && t.tx[0].from === 'C' && t.tx[0].to === 'A' && t.tx[0].amt === 10000, 'tx', t);
-  const s = shares(10000, ['A', 'B', 'C']);
-  console.assert(s.A === 3334 && s.B === 3333 && s.C === 3333, 'remainder', s);
+  const s = shares(10000, ['A', 'B', 'C'], 'B');
+  console.assert(s.A === 3330 && s.B === 3340 && s.C === 3330, 'remainder', s);
+  const ns = shares(10005, ['A', 'B'], 'C');
+  console.assert(ns.A === 5000 && ns.B === 5000 && ns.C === 5, 'remainder to non-attendee payer', ns);
   const np = settle(['A', 'B'], [{ amount: 10000, attendees: ['A', 'B'], payer: '' }]);
   console.assert(np.owe.A === 0 && np.tx.length === 0, 'no payer', np);
   const txt = settleText(['A', 'B'], [{ title: '1차', place: '', amount: 10000, attendees: ['A', 'B'], payer: 'A' }]);
@@ -269,8 +274,9 @@ function App() {
     ${rounds.map(r => {
       const att = r.attendees.filter(p => people.includes(p));
       const pay = splitters(r, people, lucky);
-      const s = pay.length && r.amount ? shares(r.amount, pay) : null;
-      const per = s && Math.min(...Object.values(s)), perMax = s && Math.max(...Object.values(s));
+      const per = pay.length && r.amount ? perHead(r.amount, pay.length) : null;
+      const extra = per !== null && r.amount - per * pay.length;
+      const extraTo = r.payer === lucky && !pay.includes(lucky) ? pay[0] : r.payer;
       return html`<section key=${r.id}>
         <div class="round-head">
           <input class="no" aria-label="차수" value=${r.title} onInput=${e => update(r.id, { title: e.target.value })} />
@@ -293,7 +299,7 @@ function App() {
         <div class="chips" style=${{ marginTop: 0 }}>
           ${people.map(p => html`<button key=${p} class="toggle" aria-pressed=${att.includes(p)} onClick=${() => toggle(r, p)}>${p}</button>`)}
         </div>
-        ${s && html`<div class="share">${pay.length}명${pay.length < att.length ? ` (${lucky} 면제)` : ''} · 1인 ${per === perMax ? won(per) : `${won(per)}~${won(perMax)}`}</div>`}
+        ${per !== null && html`<div class="share">${pay.length}명${pay.length < att.length ? ` (${lucky} 면제)` : ''} · 1인 ${won(per)}${extra ? ` · 자투리 ${won(extra)}은 ${extraTo || '결제한 사람'} 부담` : ''}</div>`}
       </section>`;
     })}
 
