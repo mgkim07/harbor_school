@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>더치페이 계산기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Gowun Batang", "Apple SD Gothic Neo", serif; font-weight: 700; color: #3a1020;
+    background:
+      radial-gradient(circle at 10% 15%, #ffd1e8 0 12%, transparent 13%),
+      radial-gradient(circle at 90% 30%, #fff2a8 0 10%, transparent 11%),
+      radial-gradient(circle at 15% 80%, #c8f5c0 0 11%, transparent 12%),
+      radial-gradient(circle at 85% 85%, #ffc9c9 0 13%, transparent 14%),
+      linear-gradient(160deg, #ff7eb6, #ffd36e 50%, #ff8fa3);
+    background-attachment: fixed; }
+  body::before, body::after { position: fixed; font-size: 90px; pointer-events: none; opacity: .9; z-index: 0; }
+  body::before { content: "🌺🌸"; top: -10px; left: -10px; transform: rotate(-15deg); }
+  body::after { content: "🌷🌹"; bottom: -10px; right: -10px; transform: rotate(12deg); }
+  main { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1, h2, .banner, button { font-family: "Black Han Sans", sans-serif; font-weight: 400; }
+  h1 { font-size: 34px; margin: 4px 0 12px; color: #fff; letter-spacing: 1px;
+    text-shadow: 3px 3px 0 #d6005c, -2px -2px 0 #d6005c, 2px -2px 0 #d6005c, -2px 2px 0 #d6005c, 6px 6px 0 #ffd600; }
+  h2 { font-size: 20px; margin: 0 0 12px; color: #c4004f; }
+  h2::before { content: "🌼 "; }
+  .banner { text-align: center; margin: 0 0 18px; padding: 14px 10px; border-radius: 20px;
+    background: repeating-linear-gradient(45deg, #fff 0 14px, #fff6c9 14px 28px);
+    border: 5px double #e0a800; box-shadow: 0 0 0 4px #ff3d8b, 0 8px 0 #b3003f; }
+  .banner p { margin: 6px 0; font-size: 24px; line-height: 1.3; color: #2b5fd9; }
+  .banner p:nth-child(2) { color: #0d8a3a; }
+  .banner .first { font-size: 1.8em; color: #e8002d; vertical-align: -4px;
+    text-shadow: 2px 2px 0 #ffd600, -1px -1px 0 #fff, 4px 4px 0 #7a0020; }
+  .banner .word { white-space: nowrap; }
+  @media (max-width: 480px) {
+    .banner p { font-size: 18px; }
+    h1 { font-size: 27px; }
+    body::before, body::after { font-size: 56px; opacity: .55; }
+  }
+  section { background: #fffdf5; border-radius: 22px; padding: 16px; margin-bottom: 16px;
+    border: 4px solid #ffb6d3; box-shadow: 0 0 0 3px #e0a800, 0 6px 0 #c4004f; }
+  input, select, button { font: inherit; }
+  input, select { border: 2px solid #f28bb5; border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; color: #3a1020; font-family: "Gowun Batang", serif; font-weight: 700; }
+  button { border: 3px solid #ffd600; border-radius: 999px; padding: 8px 14px; color: #fff; cursor: pointer;
+    background: linear-gradient(180deg, #ff4f9a, #d6005c); text-shadow: 1px 1px 0 #7a0020; font-size: 16px; }
+  button.ghost { background: transparent; border: 0; color: #c4004f; text-shadow: none; padding: 4px 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; padding: 5px 4px 5px 12px; border-radius: 999px; background: #ffe3ef; border: 2px solid #ff8fbf; }
+  .chip::before { content: "🌸"; margin-right: 4px; }
+  .toggle { padding: 6px 12px; border-radius: 999px; border: 2px solid #f28bb5; background: #fff; color: #9a3d63; text-shadow: none; }
+  .toggle[aria-pressed="true"] { background: linear-gradient(180deg, #3fcf6a, #0d8a3a); border-color: #ffd600; color: #fff; text-shadow: 1px 1px 0 #064d20; }
+  .round-head { display: flex; gap: 8px; margin-bottom: 10px; }
+  .round-head .no { width: 72px; color: #c4004f; }
+  label.small { font-size: 14px; color: #9a3d63; display: block; margin: 12px 0 6px; }
+  .amount { text-align: right; width: 140px; }
+  .share { margin-top: 12px; font-size: 16px; color: #0d8a3a; }
+  .warn { color: #b3001f; background: #fff1a8; border-radius: 8px; padding: 6px 10px; font-size: 15px; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 8px 4px; border-bottom: 2px dotted #f6b3cf; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #9a3d63; }
+  .plus { color: #1f4fd1; } .minus { color: #d1002a; }
+  .tx { font-size: 19px; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: #fff3c4; display: flex; justify-content: space-between; }
+  .tx span::before { content: "💐 "; }
+  .muted { color: #9a3d63; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import React, { useState, useEffect } from 'https://esm.sh/react@18.3.1';
+import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
+import htm from 'https://esm.sh/htm@3.1.1';
+const html = htm.bind(React.createElement);
+// 단어마다 첫 글자를 크게
+const Slogan = ({ text }) => html`<p>${text.split(' ').map((w, i) => html`${i ? ' ' : ''}<span class="word"><b class="first">${w[0]}</b>${w.slice(1)}</span>`)}</p>`;
+const won = n => n.toLocaleString('ko-KR') + '원';
+
+// 원 단위로 나누고 나머지 원은 앞사람부터 1원씩
+function shares(amount, attendees) {
+  const n = attendees.length, base = Math.floor(amount / n), r = amount - base * n;
+  return Object.fromEntries(attendees.map((p, i) => [p, base + (i < r ? 1 : 0)]));
+}
+
+function settle(people, rounds) {
+  const owe = {}, paid = {};
+  people.forEach(p => { owe[p] = 0; paid[p] = 0; });
+  for (const r of rounds) {
+    const att = r.attendees.filter(p => people.includes(p));
+    // 결제한 사람이 없는 차수는 낼 금액에도 넣지 않는다 (넣으면 송금 합이 안 맞음)
+    if (!att.length || !r.amount || !people.includes(r.payer)) continue;
+    const s = shares(r.amount, att);
+    for (const p in s) owe[p] += s[p];
+    paid[r.payer] += r.amount;
+  }
+  const debt = people.filter(p => owe[p] > paid[p]).map(p => ({ p, v: owe[p] - paid[p] })).sort((a, b) => b.v - a.v);
+  const cred = people.filter(p => paid[p] > owe[p]).map(p => ({ p, v: paid[p] - owe[p] })).sort((a, b) => b.v - a.v);
+  const tx = [];
+  for (let i = 0, j = 0; i < debt.length && j < cred.length;) {
+    const m = Math.min(debt[i].v, cred[j].v);
+    tx.push({ from: debt[i].p, to: cred[j].p, amt: m });
+    if (!(debt[i].v -= m)) i++;
+    if (!(cred[j].v -= m)) j++;
+  }
+  return { owe, paid, tx };
+}
+
+// 자체 점검: 1차 3만(A,B,C, A 결제), 2차 2만(A,B, B 결제) → C가 A에게 1만
+{
+  const t = settle(['A', 'B', 'C'], [
+    { amount: 30000, attendees: ['A', 'B', 'C'], payer: 'A' },
+    { amount: 20000, attendees: ['A', 'B'], payer: 'B' },
+  ]);
+  console.assert(t.owe.A === 20000 && t.owe.C === 10000, 'owe', t);
+  console.assert(t.tx.length === 1 && t.tx[0].from === 'C' && t.tx[0].to === 'A' && t.tx[0].amt === 10000, 'tx', t);
+  const s = shares(10000, ['A', 'B', 'C']);
+  console.assert(s.A === 3334 && s.B === 3333 && s.C === 3333, 'remainder', s);
+  const np = settle(['A', 'B'], [{ amount: 10000, attendees: ['A', 'B'], payer: '' }]);
+  console.assert(np.owe.A === 0 && np.tx.length === 0, 'no payer', np);
+}
+
+const newRound = (i, people) => ({ id: Date.now() + Math.random(), title: `${i}차`, place: '', amount: 0, attendees: [...people], payer: people[0] || '' });
+const KEY = 'dutchpay';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+
+function App() {
+  const saved = load();
+  const [people, setPeople] = useState(saved?.people || []);
+  const [rounds, setRounds] = useState(saved?.rounds || [newRound(1, [])]);
+  const [name, setName] = useState('');
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ people, rounds })); } catch {} }, [people, rounds]);
+
+  const addPerson = () => {
+    const n = name.trim();
+    if (!n || people.includes(n)) return;
+    setPeople([...people, n]);
+    setRounds(rounds.map(r => ({ ...r, attendees: [...r.attendees, n], payer: r.payer || n })));
+    setName('');
+  };
+  const removePerson = p => {
+    setPeople(people.filter(x => x !== p));
+    setRounds(rounds.map(r => ({ ...r, attendees: r.attendees.filter(x => x !== p), payer: r.payer === p ? '' : r.payer })));
+  };
+  const update = (id, patch) => setRounds(rounds.map(r => r.id === id ? { ...r, ...patch } : r));
+  const toggle = (r, p) => update(r.id, { attendees: r.attendees.includes(p) ? r.attendees.filter(x => x !== p) : people.filter(x => x === p || r.attendees.includes(x)) });
+  const reset = () => { if (confirm('모두 지울까요?')) { setPeople([]); setRounds([newRound(1, [])]); } };
+
+  const { owe, paid, tx } = settle(people, rounds);
+  const total = rounds.reduce((s, r) => s + r.amount, 0);
+  const noPayer = rounds.filter(r => r.amount && !people.includes(r.payer));
+
+  return html`<main>
+    <div class="row"><h1 class="grow">🌺 더치페이 계산기 🌺</h1><button class="ghost" onClick=${reset}>초기화</button></div>
+    <div class="banner">
+      <${Slogan} text="아저씨들의 우정은 디질때까지" />
+      <${Slogan} text="청춘은 바로 지금" />
+    </div>
+
+    <section>
+      <h2>모인 사람</h2>
+      <form class="row" onSubmit=${e => { e.preventDefault(); addPerson(); }}>
+        <input class="grow" placeholder="이름" aria-label="이름" value=${name} onInput=${e => setName(e.target.value)} />
+        <button>추가</button>
+      </form>
+      <div class="chips">
+        ${people.map(p => html`<span class="chip" key=${p}>${p}<button class="ghost" aria-label=${p + ' 빼기'} onClick=${() => removePerson(p)}>×</button></span>`)}
+        ${!people.length && html`<span class="muted">이름을 먼저 넣어 주세요.</span>`}
+      </div>
+    </section>
+
+    ${rounds.map(r => {
+      const att = r.attendees.filter(p => people.includes(p));
+      const s = att.length && r.amount ? shares(r.amount, att) : null;
+      const per = s && Math.min(...Object.values(s)), perMax = s && Math.max(...Object.values(s));
+      return html`<section key=${r.id}>
+        <div class="round-head">
+          <input class="no" aria-label="차수" value=${r.title} onInput=${e => update(r.id, { title: e.target.value })} />
+          <input class="grow" placeholder="어디 갔는지 (예: 고깃집)" aria-label="장소" value=${r.place} onInput=${e => update(r.id, { place: e.target.value })} />
+          ${rounds.length > 1 && html`<button class="ghost" aria-label=${r.title + ' 지우기'} onClick=${() => setRounds(rounds.filter(x => x.id !== r.id))}>×</button>`}
+        </div>
+        <div class="row">
+          <input class="amount" inputmode="numeric" placeholder="금액" aria-label="금액"
+            value=${r.amount ? r.amount.toLocaleString('ko-KR') : ''}
+            onInput=${e => update(r.id, { amount: Number(e.target.value.replace(/\D/g, '').slice(0, 12)) })} />원
+          <span class="grow"></span>
+          <label class="muted">결제한 사람
+            <select value=${r.payer} onChange=${e => update(r.id, { payer: e.target.value })} style=${{ marginLeft: 6 }}>
+              <option value="">선택</option>
+              ${people.map(p => html`<option key=${p} value=${p}>${p}</option>`)}
+            </select>
+          </label>
+        </div>
+        <label class="small">참석한 사람</label>
+        <div class="chips" style=${{ marginTop: 0 }}>
+          ${people.map(p => html`<button key=${p} class="toggle" aria-pressed=${att.includes(p)} onClick=${() => toggle(r, p)}>${p}</button>`)}
+        </div>
+        ${s && html`<div class="share">${att.length}명 · 1인 ${per === perMax ? won(per) : `${won(per)}~${won(perMax)}`}</div>`}
+      </section>`;
+    })}
+
+    <button style=${{ width: "100%", marginBottom: 14 }} onClick=${() => setRounds([...rounds, newRound(rounds.length + 1, people)])}>+ ${rounds.length + 1}차 추가</button>
+
+    ${people.length > 0 && total > 0 && html`<section>
+      <h2>결과 · 총 ${won(total)}</h2>
+      <table>
+        <thead><tr><th>이름</th><th>낼 금액</th><th>결제한 돈</th><th>차액</th></tr></thead>
+        <tbody>${people.map(p => {
+          const d = paid[p] - owe[p];
+          return html`<tr key=${p}><td>${p}</td><td><b>${won(owe[p])}</b></td><td>${won(paid[p])}</td>
+            <td class=${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}>${d > 0 ? '+' : ''}${won(d)}</td></tr>`;
+        })}</tbody>
+      </table>
+      ${noPayer.length > 0 && html`<div class="warn">${noPayer.map(r => r.title).join(', ')}: 결제한 사람을 골라 주세요.</div>`}
+      <h2 style=${{ marginTop: 20 }}>누가 누구에게</h2>
+      ${tx.length ? tx.map((t, i) => html`<div class="tx" key=${i}><span>${t.from} → ${t.to}</span><b>${won(t.amt)}</b></div>`)
+        : html`<div class="muted">보낼 돈이 없어요.</div>`}
+    </section>`}
+  </main>`;
+}
+
+createRoot(document.getElementById('root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
