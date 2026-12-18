@@ -66,6 +66,12 @@
   .tx span::before { content: "💐 "; }
   .muted { color: #9a3d63; font-size: 14px; }
   .copy { width: 100%; margin-top: 16px; padding: 14px; font-size: 20px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .wheel { text-align: center; }
+  .wheel svg { display: block; width: 100%; max-width: 320px; margin: 4px auto 0; }
+  .wheel text { font-family: "Black Han Sans", sans-serif; font-size: 20px; fill: #fff; stroke: #7a0020; stroke-width: 3px; paint-order: stroke; }
+  .wheel text.won { fill: #ffd600; font-size: 26px; }
+  .lucky { margin-top: 12px; padding: 10px; border-radius: 14px; background: #fff1a8; font-size: 19px; color: #c4004f; }
 </style>
 </head>
 <body>
@@ -85,11 +91,18 @@ function shares(amount, attendees) {
   return Object.fromEntries(attendees.map((p, i) => [p, base + (i < r ? 1 : 0)]));
 }
 
-function settle(people, rounds) {
+// 차수를 나눠 낼 사람: 돌림판 당첨자(lucky)는 빼되, 당첨자 혼자 간 차수는 어쩔 수 없이 본인이 낸다
+function splitters(r, people, lucky) {
+  const att = r.attendees.filter(p => people.includes(p));
+  const rest = att.filter(p => p !== lucky);
+  return rest.length ? rest : att;
+}
+
+function settle(people, rounds, lucky) {
   const owe = {}, paid = {};
   people.forEach(p => { owe[p] = 0; paid[p] = 0; });
   for (const r of rounds) {
-    const att = r.attendees.filter(p => people.includes(p));
+    const att = splitters(r, people, lucky);
     // 결제한 사람이 없는 차수는 낼 금액에도 넣지 않는다 (넣으면 송금 합이 안 맞음)
     if (!att.length || !r.amount || !people.includes(r.payer)) continue;
     const s = shares(r.amount, att);
@@ -122,18 +135,22 @@ function settle(people, rounds) {
   console.assert(np.owe.A === 0 && np.tx.length === 0, 'no payer', np);
   const txt = settleText(['A', 'B'], [{ title: '1차', place: '', amount: 10000, attendees: ['A', 'B'], payer: 'A' }]);
   console.assert(txt.includes('B → A 5,000원') && txt.includes('1차 10,000원 (A 결제, 2명)'), 'text', txt);
+  // 돌림판: C 면제 → 3만을 A,B가 15,000씩, B가 A에게 15,000
+  const l = settle(['A', 'B', 'C'], [{ amount: 30000, attendees: ['A', 'B', 'C'], payer: 'A' }], 'C');
+  console.assert(l.owe.C === 0 && l.owe.B === 15000 && l.tx.length === 1 && l.tx[0].amt === 15000, 'lucky', l);
 }
 
 // 단톡방에 붙여 넣을 정산 문구
-function settleText(people, rounds) {
-  const { owe, tx } = settle(people, rounds);
+function settleText(people, rounds, lucky) {
+  const { owe, tx } = settle(people, rounds, lucky);
   const used = rounds.filter(r => r.amount);
   return [
     '🌺 더치페이 정산 🌺',
     `총 ${won(used.reduce((s, r) => s + r.amount, 0))}`,
+    ...(people.includes(lucky) ? [`🎡 돌림판 당첨: ${lucky} (오늘 완전 면제!)`] : []),
     '',
     ...used.map(r => {
-      const n = r.attendees.filter(p => people.includes(p)).length;
+      const n = splitters(r, people, lucky).length;
       const head = `${r.title}${r.place ? ' ' + r.place : ''} ${won(r.amount)}`;
       return people.includes(r.payer) ? `${head} (${r.payer} 결제, ${n}명)` : `${head} (결제한 사람 없음 · 정산 제외)`;
     }),
@@ -154,6 +171,47 @@ async function copyText(text) {
   catch { prompt('자동 복사가 안 돼요. 아래 글을 복사해 주세요.', text); return false; }
 }
 
+const COLORS = ['#ff6fa8', '#ffd84d', '#5fd17f', '#6fb8ff', '#ff9a4d', '#c78bff'];
+const SPIN_MS = 4000;
+const pt = (deg, r) => [150 + r * Math.sin(deg * Math.PI / 180), 150 - r * Math.cos(deg * Math.PI / 180)];
+
+// 행운의 돌려돌려 돌림판: 0도 = 위쪽, 시계 방향
+function Wheel({ people, lucky, onWin }) {
+  const [deg, setDeg] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const n = people.length, step = 360 / n;
+  const spin = () => {
+    const i = Math.floor(Math.random() * n);
+    const target = (i + 0.5 + (Math.random() - 0.5) * 0.7) * step;
+    setDeg(deg + 360 * 5 + ((target - deg % 360) + 360) % 360);
+    setSpinning(true);
+    setTimeout(() => { setSpinning(false); onWin(people[i]); }, SPIN_MS);
+  };
+  return html`<section class="wheel">
+    <h2>행운의 돌려돌려 돌림판</h2>
+    <p class="muted">당첨된 사람은 오늘 정산에서 완전 면제!</p>
+    <svg viewBox="0 0 300 300" role="img" aria-label="돌림판">
+      <circle cx="150" cy="150" r="146" fill="#ffd600" />
+      ${n === 1 ? html`<circle cx="150" cy="150" r="138" fill=${COLORS[0]} />` : people.map((p, i) => {
+        const [x1, y1] = pt(i * step, 138), [x2, y2] = pt((i + 1) * step, 138);
+        return html`<path key=${p} d=${`M150 150 L${x1} ${y1} A138 138 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`}
+          fill=${COLORS[i % COLORS.length]} stroke="#fff" stroke-width="2" />`;
+      })}
+      ${people.map((p, i) => { const [x, y] = n === 1 ? [150, 80] : pt((i + 0.5) * step, 92);
+        return html`<text key=${p} x=${x} y=${y} text-anchor="middle" dominant-baseline="middle" class=${p === lucky && !spinning ? 'won' : ''}>${p}</text>`; })}
+      <g style=${{ transform: `rotate(${deg}deg)`, transformOrigin: '150px 150px', transition: `transform ${SPIN_MS}ms cubic-bezier(.15,.7,.2,1)` }}>
+        <polygon points="150,40 166,150 134,150" fill="#d6005c" stroke="#fff" stroke-width="3" />
+      </g>
+      <circle cx="150" cy="150" r="20" fill="#ffd600" stroke="#d6005c" stroke-width="4" />
+    </svg>
+    <button class="copy" disabled=${spinning || n < 2} onClick=${spin}>
+      ${spinning ? '두근두근… 돌아가는 중' : n < 2 ? '두 명 이상 넣어 주세요' : '🎡 돌려돌려 돌림판!'}
+    </button>
+    ${lucky && !spinning && html`<div class="lucky">🎉 축하합니다! <b>${lucky}</b> 님 오늘 공짜! 🎉
+      <button class="ghost" onClick=${() => onWin('')}>면제 취소</button></div>`}
+  </section>`;
+}
+
 const newRound = (i, people) => ({ id: Date.now() + Math.random(), title: `${i}차`, place: '', amount: 0, attendees: [...people], payer: people[0] || '' });
 const KEY = 'dutchpay';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
@@ -164,7 +222,8 @@ function App() {
   const [rounds, setRounds] = useState(saved?.rounds || [newRound(1, [])]);
   const [name, setName] = useState('');
   const [copied, setCopied] = useState(false);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ people, rounds })); } catch {} }, [people, rounds]);
+  const [lucky, setLucky] = useState(saved?.lucky || '');
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ people, rounds, lucky })); } catch {} }, [people, rounds, lucky]);
 
   const addPerson = () => {
     const n = name.trim();
@@ -175,13 +234,14 @@ function App() {
   };
   const removePerson = p => {
     setPeople(people.filter(x => x !== p));
+    if (p === lucky) setLucky('');
     setRounds(rounds.map(r => ({ ...r, attendees: r.attendees.filter(x => x !== p), payer: r.payer === p ? '' : r.payer })));
   };
   const update = (id, patch) => setRounds(rounds.map(r => r.id === id ? { ...r, ...patch } : r));
   const toggle = (r, p) => update(r.id, { attendees: r.attendees.includes(p) ? r.attendees.filter(x => x !== p) : people.filter(x => x === p || r.attendees.includes(x)) });
-  const reset = () => { if (confirm('모두 지울까요?')) { setPeople([]); setRounds([newRound(1, [])]); } };
+  const reset = () => { if (confirm('모두 지울까요?')) { setPeople([]); setRounds([newRound(1, [])]); setLucky(''); } };
 
-  const { owe, paid, tx } = settle(people, rounds);
+  const { owe, paid, tx } = settle(people, rounds, lucky);
   const total = rounds.reduce((s, r) => s + r.amount, 0);
   const noPayer = rounds.filter(r => r.amount && !people.includes(r.payer));
 
@@ -204,9 +264,12 @@ function App() {
       </div>
     </section>
 
+    ${people.length > 0 && html`<${Wheel} people=${people} lucky=${lucky} onWin=${setLucky} />`}
+
     ${rounds.map(r => {
       const att = r.attendees.filter(p => people.includes(p));
-      const s = att.length && r.amount ? shares(r.amount, att) : null;
+      const pay = splitters(r, people, lucky);
+      const s = pay.length && r.amount ? shares(r.amount, pay) : null;
       const per = s && Math.min(...Object.values(s)), perMax = s && Math.max(...Object.values(s));
       return html`<section key=${r.id}>
         <div class="round-head">
@@ -230,7 +293,7 @@ function App() {
         <div class="chips" style=${{ marginTop: 0 }}>
           ${people.map(p => html`<button key=${p} class="toggle" aria-pressed=${att.includes(p)} onClick=${() => toggle(r, p)}>${p}</button>`)}
         </div>
-        ${s && html`<div class="share">${att.length}명 · 1인 ${per === perMax ? won(per) : `${won(per)}~${won(perMax)}`}</div>`}
+        ${s && html`<div class="share">${pay.length}명${pay.length < att.length ? ` (${lucky} 면제)` : ''} · 1인 ${per === perMax ? won(per) : `${won(per)}~${won(perMax)}`}</div>`}
       </section>`;
     })}
 
@@ -242,7 +305,7 @@ function App() {
         <thead><tr><th>이름</th><th>낼 금액</th><th>결제한 돈</th><th>차액</th></tr></thead>
         <tbody>${people.map(p => {
           const d = paid[p] - owe[p];
-          return html`<tr key=${p}><td>${p}</td><td><b>${won(owe[p])}</b></td><td>${won(paid[p])}</td>
+          return html`<tr key=${p}><td>${p}${p === lucky ? ' 🎉면제' : ''}</td><td><b>${won(owe[p])}</b></td><td>${won(paid[p])}</td>
             <td class=${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}>${d > 0 ? '+' : ''}${won(d)}</td></tr>`;
         })}</tbody>
       </table>
@@ -250,7 +313,7 @@ function App() {
       <h2 style=${{ marginTop: 20 }}>누가 누구에게</h2>
       ${tx.length ? tx.map((t, i) => html`<div class="tx" key=${i}><span>${t.from} → ${t.to}</span><b>${won(t.amt)}</b></div>`)
         : html`<div class="muted">보낼 돈이 없어요.</div>`}
-      <button class="copy" onClick=${async () => { if (await copyText(settleText(people, rounds))) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
+      <button class="copy" onClick=${async () => { if (await copyText(settleText(people, rounds, lucky))) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
         ${copied ? '✅ 복사됐어요! 단톡방에 붙여 넣으세요' : '📋 정산 문구 복사하기'}
       </button>
     </section>`}
