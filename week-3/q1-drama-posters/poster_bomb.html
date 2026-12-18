@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마루 위의 운명 — 인터랙티브 포스터</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #1a0306; }
+  body { display: grid; place-items: center; overflow: hidden; }
+  .poster { position: relative; width: min(100vw, 66.667vh); aspect-ratio: 2 / 3; overflow: hidden;
+    container-type: inline-size; cursor: crosshair; user-select: none; -webkit-user-select: none;
+    font-family: "Black Han Sans", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; touch-action: none; }
+  .poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* 위아래 어둡게: 글자가 사진 위에서도 읽히도록 */
+  .poster::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10,0,2,.75) 0%, transparent 26%, transparent 66%, rgba(10,0,2,.92) 100%); }
+  .t { position: absolute; z-index: 2; margin: 0; color: #ffe600; -webkit-text-stroke: .6cqw #000; paint-order: stroke fill;
+    text-shadow: 0 .9cqw 0 #000; line-height: 1.05; text-align: center; }
+  .title { top: 4.5cqw; left: 0; right: 0; font-size: 15cqw; transform: rotate(-4deg); letter-spacing: -.02em; }
+  .title small { display: block; font-size: 4.2cqw; color: #fff; -webkit-text-stroke: .35cqw #000; letter-spacing: .3em; margin-top: 2cqw; }
+  .line { bottom: 21cqw; left: 4cqw; right: 4cqw; font-size: 7.6cqw; transform: rotate(-2deg); }
+  .line em { font-style: normal; color: #ff2d3b; font-size: 1.25em; }
+  .burst { top: 33cqw; right: 3cqw; width: 23cqw; height: 23cqw; display: grid; place-items: center;
+    background: #e3141f; color: #fff; -webkit-text-stroke: 0; text-shadow: none; font-size: 4.4cqw; transform: rotate(14deg);
+    clip-path: polygon(50% 0, 61% 14%, 78% 6%, 80% 24%, 98% 26%, 88% 42%, 100% 56%, 84% 64%, 90% 82%, 71% 80%, 62% 98%, 50% 86%, 38% 98%, 29% 80%, 10% 82%, 16% 64%, 0 56%, 12% 42%, 2% 26%, 20% 24%, 22% 6%, 39% 14%); }
+  .burst b { color: #ffe600; display: block; }
+  .foot { bottom: 4cqw; left: 0; right: 0; font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; font-weight: 900;
+    font-size: 3.6cqw; color: #fff; -webkit-text-stroke: 0; text-shadow: 0 .3cqw 0 #000; letter-spacing: .06em; }
+  .foot span { color: #ffd34d; }
+  .hint { bottom: 11.5cqw; left: 0; right: 0; font-size: 3.4cqw; color: #fff; -webkit-text-stroke: .25cqw #000; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .hint { animation: none; } }
+</style>
+</head>
+<body>
+<div class="poster" id="poster" role="img" aria-label="〈마루 위의 운명〉 인터랙티브 포스터: 버건디 정장의 마회장이 사진 한 장을 내밀며 소리친다. '네가 찍은 건 사진이 아니라 내 인생이야!!!' 마우스를 움직이면 별이 쏟아지고 클릭하면 터진다.">
+  <img src="stills/02_chairman_shout_seedream.jpg" alt="">
+  <h1 class="t title">마루 위의 운명<small>DESTINY ON THE FLOOR</small></h1>
+  <p class="t burst">12화<b>대반전</b></p>
+  <p class="t line">네가 찍은 건 사진이 아니라<br><em>내 인생</em>이야!!!</p>
+  <p class="t hint">▶ 클릭하면 터진다!! ◀</p>
+  <p class="t foot">매주 토·일 밤 9시 <span>|</span> 16부작 <span>|</span> 1~3화 무료</p>
+  <canvas id="fx"></canvas>
+</div>
+<script>
+// Cheap Fireworks: 커서는 도화선, 클릭은 폭죽. 같은 seed면 같은 폭발 순서.
+const seed = +(new URLSearchParams(location.search).get("seed") || 7);
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(seed), R = (a, b) => a + rnd() * (b - a), pick = arr => arr[(rnd() * arr.length) | 0];
+
+const P = {           // 튜닝한 상수
+  gravity: 0.32, drag: 0.965, maxStars: 900,
+  trailPerPx: 0.09,   // 마우스 이동 거리당 별 개수
+  burstStars: 70, idleAfter: 2500, idleEvery: 1300,
+  colors: ["#ffe600", "#ffe600", "#ff2d3b", "#ff5fb4", "#ffffff", "#ffb703"],
+  words: ["쾅!", "충격!!", "반전!", "헉!!", "대박!", "실화?!", "!!!", "출생의 비밀!"],
+};
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const poster = document.getElementById("poster"), cv = document.getElementById("fx"), ctx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1;
+function resize() { dpr = Math.min(devicePixelRatio || 1, 2); W = poster.clientWidth; H = poster.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+addEventListener("resize", resize); resize();
+
+const stars = [], words = [], rings = [];
+let shake = 0, last = null, lastInput = -1e9;
+
+function star(x, y, vx, vy, big) {
+  if (stars.length >= P.maxStars) stars.shift();
+  const s = W / 600;  // 포스터 크기에 비례
+  stars.push({ x, y, vx, vy, r: (big ? R(7, 16) : R(3, 8)) * s, rot: R(0, 6.28), vr: R(-.25, .25),
+    c: pick(P.colors), life: 1, decay: R(.012, .025), spark: rnd() < .25 });
+}
+function burst(x, y, n, withWord) {
+  const s = W / 600;
+  for (let i = 0; i < n; i++) { const a = R(0, 6.28), v = R(3, 15) * s * (rnd() < .2 ? 1.4 : 1);
+    star(x, y, Math.cos(a) * v, Math.sin(a) * v - 3 * s, true); }
+  rings.push({ x, y, r: 6 * s, life: 1 });
+  if (withWord) words.push({ x: x + R(-40, 40) * s, y: y - R(30, 70) * s, t: pick(P.words), rot: R(-.35, .35), age: 0, size: R(46, 70) * s });
+  if (!reduce) shake = Math.min(shake + 10 * s, 18 * s);
+}
+
+function local(e) { const b = poster.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+poster.addEventListener("pointermove", e => {
+  const p = local(e); lastInput = performance.now();
+  if (last) { const dx = p.x - last.x, dy = p.y - last.y, d = Math.hypot(dx, dy);
+    let n = Math.min(8, d * P.trailPerPx); if (rnd() < n % 1) n++;
+    for (let i = 0; i < (n | 0); i++) star(p.x + R(-4, 4), p.y + R(-4, 4), dx * .25 + R(-2.5, 2.5), dy * .25 + R(-3.5, 1), false); }
+  last = p;
+});
+poster.addEventListener("pointerleave", () => last = null);
+poster.addEventListener("pointerdown", e => { const p = local(e); lastInput = performance.now(); burst(p.x, p.y, P.burstStars, true); });
+
+// 아무도 안 건드리면 손에 든 사진에서 저절로 터진다
+let idleT = 0;
+function idle(now) {
+  if (reduce || now - lastInput < P.idleAfter || now - idleT < P.idleEvery) return;
+  idleT = now; burst(W * R(.45, .66), H * R(.62, .76), 28, rnd() < .5);
+}
+
+function drawStar(s) {
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot); ctx.globalAlpha = Math.min(1, s.life * 1.6);
+  ctx.beginPath();
+  if (s.spark) { // 4갈래 반짝이
+    for (let i = 0; i < 8; i++) { const r = i % 2 ? s.r * .22 : s.r * 1.3, a = i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+  } else {       // 검은 테두리 별 스티커
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? s.r * .45 : s.r, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1.2, s.r * .28); ctx.strokeStyle = "#000"; ctx.stroke();
+    ctx.fillStyle = s.c; ctx.fill();
+  }
+  ctx.restore();
+}
+const font = getComputedStyle(poster).fontFamily;
+// ?snap: 이미지로 저장할 때 별이 터진 순간에 멈춘다
+const snap = new URLSearchParams(location.search).has("snap");
+let frozen = false;
+function frame(now) {
+  if (frozen) return;
+  idle(now);
+  ctx.clearRect(0, 0, W, H);
+  if (shake > .1) { poster.style.transform = `translate(${R(-shake, shake)}px, ${R(-shake, shake)}px)`; shake *= .82; }
+  else if (poster.style.transform) poster.style.transform = "";
+
+  for (let i = rings.length - 1; i >= 0; i--) { const g = rings[i]; g.r += (W * .5 - g.r) * .09; g.life -= .045;
+    if (g.life <= 0) { rings.splice(i, 1); continue; }
+    ctx.globalAlpha = g.life; ctx.lineWidth = 6 * g.life * W / 600; ctx.strokeStyle = "#ffe600";
+    ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, 6.283); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+
+  const g = P.gravity * W / 600;
+  for (let i = stars.length - 1; i >= 0; i--) { const s = stars[i];
+    s.vx *= P.drag; s.vy = s.vy * P.drag + g; s.x += s.vx; s.y += s.vy; s.rot += s.vr; s.life -= s.decay;
+    if (s.life <= 0 || s.y > H + 40) { stars.splice(i, 1); continue; } drawStar(s); }
+
+  for (let i = words.length - 1; i >= 0; i--) { const w = words[i]; w.age += 1 / 60;
+    if (w.age > 1) { words.splice(i, 1); continue; }
+    const k = Math.min(1, w.age / .18), pop = .4 + .6 * k + .35 * Math.sin(k * Math.PI); // 0.4배에서 튀어나와 살짝 넘쳤다가 1배로
+    ctx.save(); ctx.translate(w.x, w.y - w.age * 30); ctx.rotate(w.rot); ctx.scale(pop, pop);
+    ctx.globalAlpha = w.age > .7 ? (1 - w.age) / .3 : 1;
+    ctx.font = `${w.size}px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.lineWidth = w.size * .16; ctx.strokeStyle = "#000"; ctx.strokeText(w.t, 0, 0);
+    ctx.fillStyle = "#ff2d3b"; ctx.fillText(w.t, 0, -w.size * .04);
+    ctx.fillStyle = "#ffe600"; ctx.fillText(w.t, -w.size * .03, -w.size * .07);
+    ctx.restore(); }
+  if (!frozen && !snap) requestAnimationFrame(frame);
+}
+// 캔버스 크기가 바뀌면 그림이 지워지므로, 크기가 바뀔 때마다 다시 계산해 그린다
+function doSnap() {
+  stars.length = words.length = rings.length = 0; frozen = false; lastInput = 1e12;
+  burst(W * .52, H * .58, 90, true); burst(W * .25, H * .42, 45, false); burst(W * .78, H * .5, 45, false);
+  for (let i = 0; i < 18; i++) frame(0);
+  frozen = true; poster.style.transform = "";
+}
+if (snap) { doSnap(); addEventListener("resize", doSnap); }
+else requestAnimationFrame(frame);
+</script>
+</body>
+</html>
