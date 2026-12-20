@@ -141,7 +141,7 @@ function RawSection({ shoot, run }) {
   const reset = () => { seq.current++; setPrev(null); setMsg(''); setResult(''); setCopying(null); };
   useEffect(reset, [shoot.id]);
   useEffect(() => {
-    setFolder(null);
+    setFolder(null); setMsg('');
     if (!shoot.raw_folder) return;
     let alive = true;
     desktop.checkFolder(shoot.raw_folder).then((r) => alive && setFolder(r), (e) => alive && setMsg(ipcMsg(e)));
@@ -149,8 +149,10 @@ function RawSection({ shoot, run }) {
   }, [shoot.id, shoot.raw_folder, recheck]);
 
   const pick = async () => {
-    const p = await desktop.pickFolder();
-    if (p) run(sb.rpc('set_raw_folder', { p_shoot: shoot.id, p_path: p }));
+    try {
+      const p = await desktop.pickFolder();
+      if (p) run(sb.rpc('set_raw_folder', { p_shoot: shoot.id, p_path: p }));
+    } catch (e) { setMsg(ipcMsg(e)); }
   };
   const preview = async (zipPath) => {
     reset();
@@ -161,8 +163,12 @@ function RawSection({ shoot, run }) {
       if (my === seq.current) setPrev({ zipName: zipPath.split(/[\\/]/).pop(), token: r.token, plan: r.plan });
     } catch (e) { if (my === seq.current) setMsg(ipcMsg(e)); }
   };
+  const pickZip = async () => {
+    try { preview(await desktop.pickZip()); } catch (e) { reset(); setMsg(ipcMsg(e)); }
+  };
   const onDrop = (e) => {
     e.preventDefault();
+    if (copying) return;
     const f = e.dataTransfer.files[0];
     if (!f) return;
     if (!/\.zip$/i.test(f.name)) { reset(); setMsg('zip 파일만 읽을 수 있어요'); return; }
@@ -201,17 +207,16 @@ function RawSection({ shoot, run }) {
           <p className="text-amber-900 mt-1">{folder.disk ? `외장 디스크 '${folder.disk}'를 연결해 주세요` : '이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'}</p>
         )}
         <div className="flex flex-wrap gap-2 mt-1">
-          {!shoot.raw_folder && <button className={btn} onClick={pick}>원본 폴더 지정</button>}
+          <button className={btn} onClick={pick}>{shoot.raw_folder ? '다른 폴더 지정' : '원본 폴더 지정'}</button>
           {shoot.raw_folder && folder && !folder.exists && <button className={btn} onClick={() => setRecheck((n) => n + 1)}>다시 확인</button>}
-          {shoot.raw_folder && folder && !folder.exists && <button className={btn} onClick={pick}>다른 폴더 지정</button>}
-        </div>
+                  </div>
       </div>
 
       {shoot.raw_folder && folder && folder.exists && (
         <div className="mt-3 text-sm">
           <div onDragOver={(e) => e.preventDefault()} onDrop={onDrop} className="border-2 border-dashed border-stone-400 rounded p-4 text-center text-stone-700">
             고객 셀렉 zip을 여기에 끌어다 놓으세요
-            <div className="mt-2"><button className={btn} disabled={!!copying} onClick={async () => preview(await desktop.pickZip())}>zip 파일 선택</button></div>
+            <div className="mt-2"><button className={btn} disabled={!!copying} onClick={pickZip}>zip 파일 선택</button></div>
           </div>
           {msg && <p role="alert" className="text-red-800 mt-2">{msg}</p>}
           {plan && (
