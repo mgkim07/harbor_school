@@ -1,8 +1,10 @@
 // Apps Script(V8)와 Node 공용: require/import 없이 전역 함수만 쓴다.
-const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 대기', '리터칭 진행 중', '완성본 발송'];
+const STAGES = ['촬영 대기', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 대기', '리터칭 진행 중', '완성본 발송'];
 const CANCELLED = '취소';
 const PREFIX_SELECT = '[mgkim - 셀렉본]';
 const PREFIX_FINAL = '[mgkim - 완성본]';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KST_MS = 9 * 60 * 60 * 1000; // 한국은 서머타임이 없어 +9시간 고정
 
 function stageRank(stage) {
   return stage === CANCELLED ? -1 : STAGES.indexOf(stage);
@@ -40,11 +42,11 @@ function calendarUpdate(shoot, group, now) {
   // 완성본까지 보낸 건은 일정을 지워도 취소로 바꾸지 않는다(set_stage도 같은 규칙).
   if (live.length === 0) return { stage: cur === '완성본 발송' ? null : CANCELLED, hasExtraEvent: false, missingEmail };
 
-  const firstStart = Math.min(...live.map((e) => e.start));
   const lastEnd = Math.max(...live.map((e) => e.end));
-  let next = cur;
-  if (next === '촬영 대기' && now >= firstStart) next = '촬영 중';
-  if (stageRank(next) <= stageRank('촬영 중') && now >= lastEnd) next = '셀렉본 발송 대기';
+  // 마지막 촬영일 다음날 0시(한국 시간)가 되면 셀렉본 발송 대기로. 0시에 끝나는 종일 일정은 그 전날이 촬영일이다.
+  const kstDay = Math.floor((lastEnd - 1 + KST_MS) / DAY_MS);
+  const nextDayStart = (kstDay + 1) * DAY_MS - KST_MS;
+  const next = cur === '촬영 대기' && now >= nextDayStart ? '셀렉본 발송 대기' : cur;
 
   const hasExtraEvent = stageRank(cur) >= stageRank('셀렉본 발송 대기') && live.some((e) => e.start > now);
   return { stage: next === cur ? null : next, hasExtraEvent, missingEmail };
