@@ -87,3 +87,17 @@ test('checkFolder', async () => {
   assert.deepEqual(await make().h.checkFolder('/Volumes/SSD1/a'), { exists: true, disk: 'SSD1' });
   assert.deepEqual(await make().h.checkFolder('상대'), { exists: false, disk: null });
 });
+
+test('같은 토큰 동시 복사는 거부, 끝나면 다시 가능', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { h, calls } = make({ copyAll: async (c) => { calls.copy.push(c); await gate; return { copied: [], alreadyThere: [], failed: null }; } });
+  const { token } = await h.previewSelects(ok);
+  const first = h.copySelects(token, () => {});
+  await assert.rejects(h.copySelects(token, () => {}), { message: '이미 복사 중이에요' });
+  release();
+  await first;
+  assert.equal(calls.copy.length, 1);
+  await h.copySelects(token, () => {});
+  assert.equal(calls.copy.length, 2);
+});

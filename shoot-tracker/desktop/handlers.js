@@ -23,6 +23,7 @@ function createHandlers(deps = {}) {
   // select-fs는 Node 기본 모듈만 쓰지만 가짜를 주입하는 테스트에선 불필요하므로 늦게 읽는다.
   const fsx = () => (d._fs ||= require('./select-fs'));
   const io = (n) => d[n] || fsx()[n];
+  const running = new Set(); // 복사 중인 토큰
   const plans = new Map(); // token -> plan (삽입 순서 = 오래된 순)
 
   const isAbs = (p) => typeof p === 'string' && path.isAbsolute(p);
@@ -57,7 +58,10 @@ function createHandlers(deps = {}) {
   async function copySelects(token, onProgress = () => {}) {
     const plan = plans.get(token);
     if (!plan) return fail('복사 계획을 찾을 수 없어요. 다시 확인해 주세요');
-    const r = await io('copyAll')(plan.copies, onProgress);
+    if (running.has(token)) return fail('이미 복사 중이에요');
+    running.add(token);
+    let r;
+    try { r = await io('copyAll')(plan.copies, onProgress); } finally { running.delete(token); }
     return { copied: r.copied.length, alreadyThere: r.alreadyThere, failed: r.failed };
   }
 

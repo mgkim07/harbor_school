@@ -4,7 +4,8 @@ const { createHandlers, isAllowedUrl } = require('./handlers');
 
 const PLACEHOLDER = 'YOUR-DASHBOARD';
 const url = process.env.STUDIO_DASHBOARD_URL || require('./config.json').dashboardUrl;
-const origin = (() => { try { return new URL(url).origin; } catch { return ''; } })();
+// http/https만 신뢰한다(그 밖은 origin이 'null'이 될 수 있다).
+const origin = (() => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.origin : ''; } catch { return ''; } })();
 
 const openExternal = (u) => { if (/^https?:\/\//i.test(u)) shell.openExternal(u); };
 
@@ -23,8 +24,8 @@ app.whenReady().then(() => {
     if (!senderOk(event)) throw new Error('허용되지 않은 요청이에요');
     return fn(event, ...args);
   };
-  const pick = (props, filters) => async () => {
-    const r = await dialog.showOpenDialog({ properties: props, filters });
+  const pick = (props, filters) => async (e) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { properties: props, filters });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   };
   ipcMain.handle('pickFolder', guard(pick(['openDirectory'])));
@@ -46,9 +47,10 @@ app.whenReady().then(() => {
       additionalArguments: ['--studio-origin=' + origin],
     },
   });
-  win.webContents.on('will-navigate', (e, u) => {
-    if (!isAllowedUrl(u, origin)) { e.preventDefault(); openExternal(u); }
-  });
+  const block = (e, u) => { if (!isAllowedUrl(u, origin)) { e.preventDefault(); openExternal(u); } };
+  win.webContents.on('will-navigate', block);
+  win.webContents.on('will-redirect', block);
+  win.webContents.on('will-frame-navigate', (e) => block(e, e.url));
   win.webContents.setWindowOpenHandler(({ url: u }) => { openExternal(u); return { action: 'deny' }; });
   win.loadURL(url);
 });
