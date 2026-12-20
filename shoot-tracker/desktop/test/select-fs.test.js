@@ -88,3 +88,49 @@ test('copyAll: 중간 실패 후 이어서', async (t) => {
   const r2 = await copyAll(copies, () => {});
   assert.deepEqual(r2, { copied: ['2.RAF', '3.RAF'], alreadyThere: ['1.RAF'], failed: null });
 });
+
+test('copyAll: 남은 .part는 덮어써서 완전한 파일을 만든다', async (t) => {
+  const d = await tmp(t);
+  await put(path.join(d, 'src', '30D2111.RAF'), 'FULL-CONTENT');
+  await put(path.join(d, 'out', '.30D2111.RAF.part'), 'TRUNC');
+  const to = path.join(d, 'out', '30D2111.RAF');
+  const r = await copyAll([{ from: path.join(d, 'src', '30D2111.RAF'), to }], () => {});
+  assert.deepEqual(r.copied, ['30D2111.RAF']);
+  assert.equal(await fs.readFile(to, 'utf8'), 'FULL-CONTENT');
+  assert.deepEqual(await fs.readdir(path.join(d, 'out')), ['30D2111.RAF']);
+});
+
+test('copyAll: 이미 있는 파일은 그대로, .part 안 남김', async (t) => {
+  const d = await tmp(t);
+  await put(path.join(d, 'src', 'a.RAF'), 'NEW');
+  await put(path.join(d, 'out', 'a.RAF'), 'OLD');
+  const r = await copyAll([{ from: path.join(d, 'src', 'a.RAF'), to: path.join(d, 'out', 'a.RAF') }], () => {});
+  assert.deepEqual(r.alreadyThere, ['a.RAF']);
+  assert.equal(await fs.readFile(path.join(d, 'out', 'a.RAF'), 'utf8'), 'OLD');
+  assert.deepEqual(await fs.readdir(path.join(d, 'out')), ['a.RAF']);
+});
+
+test('copyAll: 실패 뒤 .part가 남지 않는다', async (t) => {
+  const d = await tmp(t);
+  await put(path.join(d, 'out', '.x.RAF.part'), 'old');
+  const r = await copyAll([{ from: path.join(d, 'nope.RAF'), to: path.join(d, 'out', 'x.RAF') }], () => {});
+  assert.equal(r.failed.name, 'x.RAF');
+  assert.deepEqual(await fs.readdir(path.join(d, 'out')), []);
+});
+
+test('walkFiles: excludeDir를 NFC/NFD 구분 없이 비교', async (t) => {
+  const d = await tmp(t);
+  const root = path.join(d, '원본');
+  await put(path.join(root, '셀렉', 'old.RAF'));
+  await put(path.join(root, 'A7R', 'a.ARW'));
+  for (const form of ['NFD', 'NFC']) {
+    const got = await walkFiles(root, path.join(root, '셀렉').normalize(form));
+    assert.deepEqual(got, [path.join(root, 'A7R', 'a.ARW')]);
+  }
+});
+
+test('listZip: 빈 zip은 []', async (t) => {
+  const d = await tmp(t);
+  await fs.writeFile(path.join(d, 'e.zip'), Buffer.concat([Buffer.from([0x50, 0x4b, 5, 6]), Buffer.alloc(18)]));
+  assert.deepEqual(await listZip(path.join(d, 'e.zip')), []);
+});

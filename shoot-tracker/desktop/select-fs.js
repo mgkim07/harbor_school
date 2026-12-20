@@ -1,6 +1,5 @@
 // 파일 I/O. 원본(from)은 읽기 전용: 복사는 COPYFILE_EXCL로만 한다.
 const fs = require('node:fs/promises');
-const { constants } = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -11,9 +10,9 @@ const execFileP = promisify(execFile);
 async function listZip(zipPath) {
   try {
     const fh = await fs.open(zipPath, 'r');
-    const magic = Buffer.alloc(2);
-    try { await fh.read(magic, 0, 2, 0); } finally { await fh.close(); }
-    if (magic.toString() !== 'PK') throw new Error('not zip');
+    const magic = Buffer.alloc(4);
+    try { await fh.read(magic, 0, 4, 0); } finally { await fh.close(); }
+    if (!['504b0304', '504b0506'].includes(magic.toString('hex'))) throw new Error('not zip');
     const { stdout } = await execFileP('/usr/bin/bsdtar', ['-tf', zipPath], { env: { ...process.env, LC_ALL: 'en_US.UTF-8' }, maxBuffer: 64 * 1024 * 1024 });
     return stdout.split('\n').filter(Boolean).map((s) => s.normalize('NFC'));
   } catch {
@@ -24,14 +23,15 @@ async function listZip(zipPath) {
 }
 
 async function walkFiles(root, excludeDir) {
-  const skip = path.resolve(excludeDir);
+  const norm = (x) => path.resolve(x).normalize('NFC'); // 외장 디스크는 NFD 이름을 줄 수 있다
+  const skip = norm(excludeDir);
   const out = [];
   async function walk(dir) {
     for (const ent of await fs.readdir(dir, { withFileTypes: true })) {
       if (ent.name.startsWith('.')) continue;
       const p = path.join(dir, ent.name);
       if (ent.isDirectory()) {
-        if (path.resolve(p) !== skip) await walk(p);
+        if (norm(p) !== skip) await walk(p);
       } else if (ent.isFile()) out.push(p); // 심볼릭 링크는 isFile()이 false
     }
   }
@@ -48,6 +48,8 @@ async function listNames(dir) {
   }
 }
 
+const exists = (p) => fs.access(p).then(() => true, () => false);
+
 async function copyAll(copies, onProgress) {
   const copied = [];
   const alreadyThere = [];
@@ -55,16 +57,21 @@ async function copyAll(copies, onProgress) {
   for (let i = 0; i < copies.length; i++) {
     const { from, to } = copies[i];
     const name = path.basename(to);
+    const part = path.join(path.dirname(to), '.' + name + '.part');
     try {
       await fs.mkdir(path.dirname(to), { recursive: true });
-      await fs.copyFile(from, to, constants.COPYFILE_EXCL);
-      copied.push(name);
-    } catch (e) {
-      if (e.code === 'EEXIST') alreadyThere.push(name);
+      if (await exists(to)) alreadyThere.push(name);
       else {
-        failed = { name, error: e.message };
-        break;
+        // 임시 파일로 복사한 뒤 이름을 바꿔서, 중간에 끊긴 불완전한 파일이 `to`에 남지 않게 한다.
+        // shortcut: exists→rename 사이 경쟁은 막지 않음(셀렉 폴더는 이 앱만 쓴다).
+        await fs.copyFile(from, part);
+        await fs.rename(part, to);
+        copied.push(name);
       }
+    } catch (e) {
+      await fs.rm(part, { force: true }).catch(() => {});
+      failed = { name, error: e.message };
+      break;
     }
     onProgress(i + 1, copies.length);
   }
