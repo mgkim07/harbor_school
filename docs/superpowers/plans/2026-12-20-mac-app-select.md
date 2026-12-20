@@ -32,7 +32,7 @@
 1. 맥에서 만든 zip(`__MACOSX/._021_…`, `.DS_Store`, 폴더 안에 사진) → 숨김 항목은 조용히 무시, 폴더 안 사진은 이름만으로 처리. (Task 1 테스트)
 2. 대소문자·확장자 차이(`021_30d2111.JPG` ↔ `30D2111.RAF`), 카메라 폴더의 `30D2111.JPG` 동반 파일 → 원본만 매칭, 카메라 jpg 제외. (Task 1 테스트)
 3. 복사 도중 실패 후 다시 실행 / `셀렉`에 이미 같은 파일 → 덮어쓰지 않고 이어서 복사. (Task 2 테스트)
-4. 외장 디스크가 안 꽂힌 맥에서 카드를 열 때 → 디스크 이름을 알려 주고 아무것도 복사·저장하지 않음. (Task 1 `diskNameOf`, Task 3 `checkFolder` 테스트)
+4. 외장 디스크가 안 꽂힌 맥, 또는 다른 맥의 내부 디스크 폴더가 저장된 카드를 열 때 → 디스크 이름(또는 '이 맥에는 없는 폴더')을 알려 주고 아무것도 복사·저장하지 않음. (Task 1 `diskNameOf`, Task 3 `checkFolder` 테스트)
 5. 웹 페이지가 엉뚱한 경로나 위조 토큰으로 복사를 요청 → 거부. (Task 3 테스트)
 
 ---
@@ -189,7 +189,7 @@ shoot-tracker/
 
 - [ ] **Step 1: 로그인** — `const desktop = window.studioDesktop || null;`. `desktop`이 있으면 `Login`은 구글 버튼과 링크 문구 대신: 이메일 입력 → `signInWithOtp({email})` → 안내 `'메일로 받은 6자리 코드를 입력하세요'` → 코드 입력(`inputMode="numeric"`, label 있음) → `sb.auth.verifyOtp({ email, token, type: 'email' })`. 오류는 기존처럼 `notify`. `desktop`이 없으면 지금 화면 그대로.
 - [ ] **Step 2: 카드 상세 '원본 사진' 섹션** (`desktop`이 있을 때만, '확인 항목' 아래)
-  - 원본 폴더: `shoot.raw_folder` 표시. 없으면 `'원본 폴더가 아직 없어요'` + [원본 폴더 지정]. 있으면 `checkFolder` 결과가 `exists:false`일 때 `disk`가 있으면 `외장 디스크 '${disk}'를 연결해 주세요`, 없으면 `'원본 폴더를 찾을 수 없어요'` + [다시 확인] + [다른 폴더 지정]. 지정은 `pickFolder()` → null 아니면 `run(sb.rpc('set_raw_folder', {p_shoot, p_path}))`. 자동으로 경로를 바꾸는 코드 없음.
+  - 원본 폴더: `shoot.raw_folder` 표시. 없으면 `'원본 폴더가 아직 없어요'` + [원본 폴더 지정]. 있으면 `checkFolder` 결과가 `exists:false`일 때 `disk`가 있으면 `외장 디스크 '${disk}'를 연결해 주세요`, 없으면(내부 디스크 경로) `'이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'` + [다시 확인] + [다른 폴더 지정]. 지정은 `pickFolder()` → null 아니면 `run(sb.rpc('set_raw_folder', {p_shoot, p_path}))`. 자동으로 경로를 바꾸는 코드 없음.
   - 셀렉 모으기(폴더가 있고 연결됐을 때만): 끌어다 놓기 영역(`onDrop` → `desktop.pathForFile(file)`, 키보드 사용자를 위해 [zip 파일 선택] 버튼 → `pickZip()`) → `previewSelects` → 미리보기: `복사 예정 N개 (사진 total장)`, `원본에서 못 찾음 n장: …`, `건너뜀 n개: …`, `이미 셀렉 폴더에 있음 n개`, 중복이 있으면 `이름이 겹치는 원본이 있어요: base (경로들)`과 [복사] 비활성.
   - [복사] → `copySelects(token, (d,t)=>…)` 진행 표시 `복사 중 d / t` → 끝나면 결과 문구(`n개 복사했어요`, failed면 `'${name}'에서 멈췄어요: ${error} — 다시 실행하면 이어서 복사해요`) → `run(sb.rpc('log_select_copy', {p_shoot, p_result}))`(Task 4 모양, `zip`은 파일 이름만).
 - [ ] **Step 3: 기록 문구** — `describe()`에 `raw_folder` → `원본 폴더 지정: ${d.to}`, `select_copy` → `셀렉 원본 ${d.copied}개 복사` + missing이 있으면 ` · 못 찾음 ${d.missing.length}장(${앞 5개 이름}…)` + failed면 ` · 중간에 멈춤`. 휴대폰에서도 보인다.
