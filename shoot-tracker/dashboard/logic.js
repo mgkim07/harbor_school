@@ -1,6 +1,6 @@
 // 대시보드 순수 로직. 브라우저(window.ShootLogic)와 Node(module.exports) 양쪽에서 쓴다.
 // 입력은 Supabase DB 행(snake_case)이다. 단계 목록은 apps-script/rules.js와 같아야 한다.
-const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송'];
+const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 대기', '리터칭 진행 중', '완성본 발송'];
 // 화면에 보이는 단계 이름. DB 값은 그대로 두고 표시만 바꾼다.
 const STAGE_LABELS = { '완성본 발송': '완성본 발송 완료' };
 const stageLabel = (s) => STAGE_LABELS[s] || s;

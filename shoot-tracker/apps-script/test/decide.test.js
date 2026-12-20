@@ -86,24 +86,24 @@ test('noise sender never calls Claude', () => {
   assert.equal(d.ignore, true); assert.equal(d.shootId, null); assert.equal(f.calls.length, 0);
 });
 
-test('client zip while stage 고객 셀렉본 수신 대기 → 리터칭 진행 중', () => {
+test('client zip while stage 고객 셀렉본 수신 대기 → 리터칭 대기', () => {
   const f = mk('other');
   const d = decideMessage(msg({ direction: 'in', from: 'a@c.com', attachmentNames: ['picks.ZIP'] }), ctx({
     threadShootId: 's1', activeShoots: [shoot('s1', { stage: '고객 셀렉본 수신 대기' })], ask: f.ask }));
-  assert.equal(d.toStage, '리터칭 진행 중'); assert.equal(d.review, null); assert.equal(f.calls.length, 0);
+  assert.equal(d.toStage, '리터칭 대기'); assert.equal(d.review, null); assert.equal(f.calls.length, 0);
 });
 
-test('client zip while stage 촬영 대기 → never auto-advances, review stage with proposed 리터칭 진행 중', () => {
+test('client zip while stage 촬영 대기 → never auto-advances, review stage with proposed 리터칭 대기', () => {
   const f = mk('picks');
   const d = decideMessage(msg({ direction: 'in', from: 'a@c.com', attachmentNames: ['ref.zip'] }), ctx({
     threadShootId: 's1', activeShoots: [shoot('s1')], ask: f.ask }));
   assert.equal(d.shootId, 's1'); assert.equal(d.toStage, null); assert.equal(f.calls.length, 0);
   assert.equal(d.review.kind, 'stage'); assert.deepEqual(d.review.candidateShootIds, ['s1']);
-  assert.equal(d.review.proposedStage, '리터칭 진행 중'); assert.equal(d.review.reason, '셀렉본 수신 대기 전 단계에서 압축파일 회신');
+  assert.equal(d.review.proposedStage, '리터칭 대기'); assert.equal(d.review.reason, '셀렉본 수신 대기 전 단계에서 압축파일 회신');
 });
 
-test('client zip while stage 리터칭 진행 중 or later → no review (not forward)', () => {
-  for (const stage of ['리터칭 진행 중', '완성본 발송']) {
+test('client zip while stage 리터칭 대기 or later → no review (not forward)', () => {
+  for (const stage of ['리터칭 대기', '리터칭 진행 중', '완성본 발송']) {
     const d = decideMessage(msg({ direction: 'in', from: 'a@c.com', attachmentNames: ['a.zip'] }), ctx({
       threadShootId: 's1', activeShoots: [shoot('s1', { stage })] }));
     assert.equal(d.toStage, null); assert.equal(d.review, null);
@@ -115,13 +115,13 @@ test('client reply without zip → picks → advance; revision → review revisi
   const m = msg({ direction: 'in', from: 'a@c.com' });
   let f = mk('picks');
   let d = decideMessage(m, ctx({ ...c, ask: f.ask }));
-  assert.equal(d.toStage, '리터칭 진행 중'); assert.equal(f.calls[0].kind, 'client_reply'); assert.deepEqual(f.calls[0].allowed, ['picks', 'revision', 'other']);
+  assert.equal(d.toStage, '리터칭 대기'); assert.equal(f.calls[0].kind, 'client_reply'); assert.deepEqual(f.calls[0].allowed, ['picks', 'revision', 'other']);
   f = mk('revision');
   d = decideMessage(m, ctx({ ...c, ask: f.ask }));
   assert.equal(d.review.kind, 'revision'); assert.equal(d.toStage, null); assert.deepEqual(d.review.candidateShootIds, ['s1']); assert.equal(f.calls.length, 1);
   f = mk('picks', 0.4);
   d = decideMessage(m, ctx({ ...c, ask: f.ask }));
-  assert.equal(d.review.kind, 'stage'); assert.equal(d.review.proposedStage, '리터칭 진행 중'); assert.equal(d.toStage, null);
+  assert.equal(d.review.kind, 'stage'); assert.equal(d.review.proposedStage, '리터칭 대기'); assert.equal(d.toStage, null);
   f = mk('other');
   d = decideMessage(m, ctx({ ...c, ask: f.ask }));
   assert.equal(d.toStage, null); assert.equal(d.review, null);

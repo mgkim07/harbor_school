@@ -1,5 +1,5 @@
 // Apps Script(V8)와 Node 공용: require/import 없이 전역 함수만 쓴다.
-const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송'];
+const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 대기', '리터칭 진행 중', '완성본 발송'];
 const CANCELLED = '취소';
 const PREFIX_SELECT = '[mgkim - 셀렉본]';
 const PREFIX_FINAL = '[mgkim - 완성본]';

@@ -15,7 +15,7 @@ create table shoots (
   title            text not null default '',
   client_emails    text[] not null default '{}',
   stage            text not null default '촬영 대기'
-    check (stage in ('촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 진행 중','완성본 발송','취소')),
+    check (stage in ('촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 대기','리터칭 진행 중','완성본 발송','취소')),
   stage_changed_at timestamptz not null default now(),
   first_start      timestamptz,
   last_end         timestamptz,
@@ -160,7 +160,7 @@ end $$;
 create function set_stage(p_shoot uuid, p_to text, p_actor text, p_reason text, p_message text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_actor text := _check_caller(p_actor); v_from text;
-  v_order text[] := array['촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 진행 중','완성본 발송'];
+  v_order text[] := array['촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 대기','리터칭 진행 중','완성본 발송'];
 begin
   select stage into v_from from shoots where id = p_shoot for update;
   if not found then raise exception 'shoot not found'; end if;

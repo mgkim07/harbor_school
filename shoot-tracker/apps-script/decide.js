@@ -62,16 +62,16 @@ function decideMessage(msg, ctx) {
 
     if (cur !== '고객 셀렉본 수신 대기') {
       // 셀렉본을 보내기 전의 압축파일은 자동으로 넘기지 않고 사람이 보게 한다(고른 사진이 묻히지 않게).
-      if (hasZip(msg.attachmentNames) && isForward(cur, '리터칭 진행 중')) {
-        return review('stage', ids, '리터칭 진행 중', '셀렉본 수신 대기 전 단계에서 압축파일 회신');
+      if (hasZip(msg.attachmentNames) && isForward(cur, '리터칭 대기')) {
+        return review('stage', ids, '리터칭 대기', '셀렉본 수신 대기 전 단계에서 압축파일 회신');
       }
       return out({ reason: '셀렉본 수신 대기 단계가 아님' });
     }
-    if (hasZip(msg.attachmentNames)) return advance('리터칭 진행 중', '고객 압축파일');
+    if (hasZip(msg.attachmentNames)) return advance('리터칭 대기', '고객 압축파일');
     const r = askStage('client_reply', ['picks', 'revision', 'other']);
     if (r.answer === 'revision') return review('revision', ids, null, r.reason);
     if (r.answer !== 'picks') return out({ reason: r.reason });
-    return r.confidence < ctx.threshold ? review('stage', ids, '리터칭 진행 중', r.reason) : advance('리터칭 진행 중', r.reason);
+    return r.confidence < ctx.threshold ? review('stage', ids, '리터칭 대기', r.reason) : advance('리터칭 대기', r.reason);
   } catch (e) {
     if (!(e instanceof ClaudeError)) throw e;
     return review('claude_error', [], null, e.message);

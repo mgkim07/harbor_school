@@ -25,7 +25,7 @@ test('groupByStage: 단계 순서대로 묶고 취소만 done으로', () => {
     shoot('d', '완성본 발송'),
     shoot('e', '촬영 대기'),
   ], new Date('2026-12-02'));
-  assert.deepEqual(Object.keys(g), ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송', 'done']);
+  assert.deepEqual(Object.keys(g), ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 대기', '리터칭 진행 중', '완성본 발송', 'done']);
   assert.deepEqual(g['촬영 대기'].map((s) => s.id), ['a', 'e']);
   assert.deepEqual(g['촬영 중'], []);
   assert.deepEqual(g['리터칭 진행 중'].map((s) => s.id), ['b']);

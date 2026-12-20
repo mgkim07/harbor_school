@@ -10,7 +10,7 @@ const ev = (id, desc, start = '2026-03-01T10:00:00Z', end = '2026-03-01T18:00:00
 const mk = (stage, events, emails = ['a@b.com']) => [{ stage }, { events, emails }];
 
 test('stage order & forward-only', () => {
-  assert.deepEqual(STAGES, ['촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 진행 중','완성본 발송']);
+  assert.deepEqual(STAGES, ['촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 대기','리터칭 진행 중','완성본 발송']);
   assert.equal(R.CANCELLED, '취소');
   assert.equal(stageRank('취소'), -1);
   assert.equal(isForward('촬영 중','리터칭 진행 중'), true);
