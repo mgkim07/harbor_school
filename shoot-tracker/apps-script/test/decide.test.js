@@ -169,3 +169,21 @@ test('ClaudeError at stage step keeps shootId and linkThread', () => {
   const d = decideMessage(msg({ bodyPreview: 'drive.google.com/x' }), ctx({ activeShoots: [shoot('s1', { clientEmails: ['a@c.com'] })], ask: f.ask }));
   assert.equal(d.review.kind, 'claude_error'); assert.equal(d.shootId, 's1'); assert.equal(d.linkThread, true);
 });
+
+test('말머리 보낸 메일인데 촬영 건을 못 찾음 → 무시하지 않고 no_shoot 확인 필요(제안 단계 포함)', () => {
+  const f = mk('none');
+  const d = decideMessage(msg({ subject: '[mgkim - 완성본] 판교 촬영 완성본', to: ['x@y.com'] }),
+    ctx({ activeShoots: [shoot('s1', { title: '오브디자인', stage: '리터칭 진행 중' })], ask: f.ask }));
+  assert.equal(d.ignore, false); assert.equal(d.review.kind, 'no_shoot'); assert.equal(d.review.proposedStage, '완성본 발송');
+  assert.equal(d.toStage, null); assert.equal(d.linkThread, false);
+});
+
+test('말머리 없는 메일은 촬영 건을 못 찾으면 지금처럼 무시', () => {
+  const d = decideMessage(msg({ subject: '안녕하세요' }), ctx({ activeShoots: [shoot('s1')], ask: mk('none').ask }));
+  assert.equal(d.ignore, true); assert.equal(d.review, null);
+});
+
+test('말머리 메일, 확신 낮음 → 제안 단계와 함께 확인 필요', () => {
+  const d = decideMessage(msg({ subject: '[mgkim - 완성본] x' }), ctx({ activeShoots: [shoot('s1')], ask: mk('s1', 0.5).ask }));
+  assert.equal(d.review.kind, 'no_shoot'); assert.equal(d.review.proposedStage, '완성본 발송');
+});

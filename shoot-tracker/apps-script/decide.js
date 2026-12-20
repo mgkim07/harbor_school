@@ -31,11 +31,14 @@ function decideMessage(msg, ctx) {
       } else {
         const pool = cands.length ? cands : ctx.activeShoots;
         const r = ctx.ask('which_shoot', { msg: m, shoots: pool.map(slim) }, [...pool.map((s) => s.id), 'none']);
+        // 말머리를 단 보낸 메일은 촬영 건을 못 찾아도 버리지 않고, 제안 단계와 함께 확인 필요로 올린다.
+        const pref = msg.direction === 'out' ? outgoingPrefixStage(msg.subject) : null;
         if (r.answer === 'none') {
-          return cands.length ? review('which_shoot', candidateIds, null, r.reason) : out({ ignore: true, reason: r.reason });
+          if (cands.length) return review('which_shoot', candidateIds, pref, r.reason);
+          return pref ? review('no_shoot', [], pref, '말머리 메일인데 촬영 건을 못 찾음: ' + r.reason) : out({ ignore: true, reason: r.reason });
         }
         if (r.confidence < ctx.threshold) {
-          return review(cands.length ? 'which_shoot' : 'no_shoot', candidateIds, null, r.reason);
+          return review(cands.length ? 'which_shoot' : 'no_shoot', candidateIds, pref, r.reason);
         }
         shoot = pool.find((s) => s.id === r.answer);
         if (!shoot) throw new ClaudeError('후보에 없는 촬영 ID');
