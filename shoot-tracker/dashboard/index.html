@@ -22,6 +22,7 @@ const { useState, useEffect, useCallback, useRef, useMemo } = React;
 const L = ShootLogic;
 const CFG = window.SHOOT_CONFIG || {};
 const configured = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('YOUR-PROJECT') && CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_ANON_KEY.includes('YOUR-ANON');
+const desktop = window.studioDesktop || null; // 맥 프로그램에서만 있음
 const sb = configured ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
 
 const KIND_LABEL = { which_shoot: '어느 촬영 건인지 불명확', stage: '단계 이동 확인', revision: '수정 요청 의심', no_shoot: '해당 촬영 건 없음', claude_error: 'AI 판단 실패' };
@@ -64,6 +65,41 @@ function Login({ notify }) {
   );
 }
 
+// 맥 프로그램용 로그인: 메일로 받은 6자리 코드
+function CodeLogin({ notify }) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const send = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithOtp({ email });
+    if (error) notify(error.message); else { setSent(true); notify('메일로 받은 6자리 코드를 입력하세요'); }
+  };
+  const verify = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
+    if (error) notify(error.message);
+  };
+  return (
+    <div className="max-w-sm mx-auto mt-16 p-6 bg-white border rounded">
+      <h1 className="text-lg font-bold mb-4">촬영 현황</h1>
+      <form onSubmit={send} className="space-y-2">
+        <label className="block text-sm" htmlFor="login-email">이메일</label>
+        <input id="login-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full border border-stone-400 rounded px-2 py-1.5" />
+        <button className={(sent ? btn : btnPrimary) + ' w-full'} type="submit">{sent ? '코드 다시 보내기' : '이메일로 코드 받기'}</button>
+      </form>
+      {sent && (
+        <form onSubmit={verify} className="space-y-2 mt-4">
+          <p className="text-sm">메일로 받은 6자리 코드를 입력하세요</p>
+          <label className="block text-sm" htmlFor="login-code">6자리 코드</label>
+          <input id="login-code" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} className="w-full border border-stone-400 rounded px-2 py-1.5" />
+          <button className={btnPrimary + ' w-full'} type="submit">로그인</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function NotMember({ email }) {
   return (
     <div className="max-w-sm mx-auto mt-16 p-6 bg-white border rounded">
@@ -88,6 +124,112 @@ function Card({ shoot, substeps, overdue, onOpen }) {
         {shoot.has_extra_event && <span className="text-xs px-1.5 rounded bg-sky-100 text-sky-900">추가 촬영 일정 있음</span>}
       </div>
     </button>
+  );
+}
+
+const ipcMsg = (e) => String((e && e.message) || e).replace(/^[\s\S]*Error: /, '');
+
+// 맥 프로그램에서만: 원본 폴더 지정과 셀렉 원본 모으기
+function RawSection({ shoot, run }) {
+  const [folder, setFolder] = useState(null); // {exists, disk}
+  const [recheck, setRecheck] = useState(0);
+  const [prev, setPrev] = useState(null); // {zipName, token, plan}
+  const [msg, setMsg] = useState('');
+  const [copying, setCopying] = useState(null); // {done,total}
+  const [result, setResult] = useState('');
+  const seq = useRef(0);
+  const reset = () => { seq.current++; setPrev(null); setMsg(''); setResult(''); setCopying(null); };
+  useEffect(reset, [shoot.id]);
+  useEffect(() => {
+    setFolder(null);
+    if (!shoot.raw_folder) return;
+    let alive = true;
+    desktop.checkFolder(shoot.raw_folder).then((r) => alive && setFolder(r), (e) => alive && setMsg(ipcMsg(e)));
+    return () => { alive = false; };
+  }, [shoot.id, shoot.raw_folder, recheck]);
+
+  const pick = async () => {
+    const p = await desktop.pickFolder();
+    if (p) run(sb.rpc('set_raw_folder', { p_shoot: shoot.id, p_path: p }));
+  };
+  const preview = async (zipPath) => {
+    reset();
+    if (!zipPath) return;
+    const my = seq.current;
+    try {
+      const r = await desktop.previewSelects({ rawFolder: shoot.raw_folder, zipPath });
+      if (my === seq.current) setPrev({ zipName: zipPath.split(/[\\/]/).pop(), token: r.token, plan: r.plan });
+    } catch (e) { if (my === seq.current) setMsg(ipcMsg(e)); }
+  };
+  const onDrop = (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (!/\.zip$/i.test(f.name)) { reset(); setMsg('zip 파일만 읽을 수 있어요'); return; }
+    preview(desktop.pathForFile(f));
+  };
+  const copy = async () => {
+    const { plan, token, zipName } = prev;
+    const my = seq.current;
+    setMsg(''); setResult(''); setCopying({ done: 0, total: plan.copies.length });
+    let r;
+    try {
+      r = await desktop.copySelects(token, (done, total) => my === seq.current && setCopying({ done, total }));
+    } catch (e) { if (my === seq.current) { setCopying(null); setMsg(ipcMsg(e)); } return; }
+    const alreadyThere = [...new Set([...plan.alreadyThere, ...r.alreadyThere])];
+    if (my === seq.current) {
+      setCopying(null);
+      setResult((r.failed ? `'${r.failed.name}'에서 멈췄어요: ${r.failed.error} — 다시 실행하면 이어서 복사해요` : `${r.copied}개 복사했어요`) + (alreadyThere.length ? ` (이미 셀렉 폴더에 있음 ${alreadyThere.length}개)` : ''));
+    }
+    run(sb.rpc('log_select_copy', { p_shoot: shoot.id, p_result: {
+      zip: zipName, total: plan.total, copied: r.copied, missing: plan.missing, skipped: plan.skipped.map((x) => x.name),
+      alreadyThere, failed: r.failed } }));
+  };
+
+  const plan = prev && prev.plan;
+  const already = plan ? [...new Set(plan.alreadyThere)] : [];
+  return (
+    <section className="mb-4">
+      <h3 className="text-sm font-bold mb-1">원본 사진</h3>
+      <div className="text-sm">
+        {!shoot.raw_folder ? (
+          <p className="text-stone-600">원본 폴더가 아직 없어요</p>
+        ) : (
+          <p className="break-all">원본 폴더: {shoot.raw_folder}</p>
+        )}
+        {shoot.raw_folder && folder && !folder.exists && (
+          <p className="text-amber-900 mt-1">{folder.disk ? `외장 디스크 '${folder.disk}'를 연결해 주세요` : '이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'}</p>
+        )}
+        <div className="flex flex-wrap gap-2 mt-1">
+          {!shoot.raw_folder && <button className={btn} onClick={pick}>원본 폴더 지정</button>}
+          {shoot.raw_folder && folder && !folder.exists && <button className={btn} onClick={() => setRecheck((n) => n + 1)}>다시 확인</button>}
+          {shoot.raw_folder && folder && !folder.exists && <button className={btn} onClick={pick}>다른 폴더 지정</button>}
+        </div>
+      </div>
+
+      {shoot.raw_folder && folder && folder.exists && (
+        <div className="mt-3 text-sm">
+          <div onDragOver={(e) => e.preventDefault()} onDrop={onDrop} className="border-2 border-dashed border-stone-400 rounded p-4 text-center text-stone-700">
+            고객 셀렉 zip을 여기에 끌어다 놓으세요
+            <div className="mt-2"><button className={btn} disabled={!!copying} onClick={async () => preview(await desktop.pickZip())}>zip 파일 선택</button></div>
+          </div>
+          {msg && <p role="alert" className="text-red-800 mt-2">{msg}</p>}
+          {plan && (
+            <div className="mt-2 space-y-1">
+              <p className="font-medium">복사 예정 {plan.copies.length}개 (사진 {plan.total}장)</p>
+              {plan.missing.length > 0 && <p>원본에서 못 찾음 {plan.missing.length}장: {plan.missing.join(', ')}</p>}
+              {plan.skipped.length > 0 && <p>건너뜀 {plan.skipped.length}개: {plan.skipped.map((x) => `${x.name} (${x.reason})`).join(', ')}</p>}
+              {already.length > 0 && <p>이미 셀렉 폴더에 있음 {already.length}개</p>}
+              {plan.duplicates.length > 0 && <p className="text-red-800">이름이 겹치는 원본이 있어요: {plan.duplicates.map((d) => `${d.base} (${d.paths.join(', ')})`).join(' / ')}</p>}
+              <button className={btnPrimary} disabled={!!copying || !prev.token || plan.copies.length === 0} onClick={copy}>복사</button>
+            </div>
+          )}
+          {copying && <p role="status" className="mt-2">복사 중 {copying.done} / {copying.total}</p>}
+          {result && <p role="status" className="mt-2 font-medium">{result}</p>}
+        </div>
+      )}
+      {shoot.raw_folder && !folder && msg && <p role="alert" className="text-red-800 mt-2 text-sm">{msg}</p>}
+    </section>
   );
 }
 
@@ -165,6 +307,8 @@ function Detail({ shoot, data, me, run, onClose }) {
           ))}
         </section>
 
+        {desktop && <RawSection shoot={shoot} run={run} />}
+
         <section className="mb-4">
           <h3 className="text-sm font-bold mb-1">연결된 메일</h3>
           {extra.messages.length === 0 && <p className="text-sm text-stone-600">없음</p>}
@@ -203,6 +347,11 @@ function describe(a) {
   if (a.action === 'link') return '메일 스레드 연결';
   if (a.action === 'undo') return '되돌림';
   if (a.action === 'substep' || a.action === 'check') return `${d.name} ${d.done ? '체크' : '체크 해제'}`;
+  if (a.action === 'raw_folder') return `원본 폴더 지정: ${d.to}`;
+  if (a.action === 'select_copy') {
+    const miss = d.missing || [];
+    return `셀렉 원본 ${d.copied}개 복사` + (miss.length ? ` · 못 찾음 ${miss.length}장(${miss.slice(0, 5).join(', ')}${miss.length > 5 ? '…' : ''})` : '') + (d.failed ? ' · 중간에 멈춤' : '');
+  }
   return a.action;
 }
 
@@ -434,7 +583,7 @@ function App() {
   }, [email]);
   let body;
   if (session === undefined) body = <div className="p-6 text-sm">불러오는 중…</div>;
-  else if (!session) body = <Login notify={notify} />;
+  else if (!session) body = desktop ? <CodeLogin notify={notify} /> : <Login notify={notify} />;
   else if (member === undefined) body = <div className="p-6 text-sm">확인 중…</div>;
   else if (!member) body = <NotMember email={email} />;
   else body = <Board session={session} me={email} onLogout={() => sb.auth.signOut()} />;
