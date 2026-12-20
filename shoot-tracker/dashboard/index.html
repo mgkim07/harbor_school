@@ -274,7 +274,7 @@ function Detail({ shoot, data, me, run, onClose }) {
         <div className="flex justify-between items-start mb-3">
           <div>
             <h2 className="text-lg font-bold">{shoot.title}</h2>
-            <p className="text-sm text-stone-600">{shoot.tag} · {shoot.stage} · 고객 {shoot.client_emails.join(', ') || '없음'}</p>
+            <p className="text-sm text-stone-600">{shoot.tag} · {L.stageLabel(shoot.stage)} · 고객 {shoot.client_emails.join(', ') || '없음'}</p>
           </div>
           <button className={btn} onClick={onClose}>닫기</button>
         </div>
@@ -283,7 +283,7 @@ function Detail({ shoot, data, me, run, onClose }) {
           <label className="text-sm font-bold mr-2" htmlFor="stage-sel">단계 직접 변경</label>
           <select id="stage-sel" className="border border-stone-400 rounded px-2 py-1 text-sm" value={shoot.stage}
             onChange={(e) => after(sb.rpc('set_stage', { p_shoot: shoot.id, p_to: e.target.value, p_actor: me, p_reason: 'manual', p_message: null }))}>
-            {[...L.STAGES, '취소'].map((s) => <option key={s}>{s}</option>)}
+            {[...L.STAGES, '취소'].map((s) => <option key={s} value={s}>{L.stageLabel(s)}</option>)}
           </select>
         </section>
 
@@ -357,7 +357,7 @@ function Detail({ shoot, data, me, run, onClose }) {
 }
 function describe(a) {
   const d = a.detail || {};
-  if (a.action === 'stage') return `단계 ${d.from} → ${d.to}`;
+  if (a.action === 'stage') return `단계 ${L.stageLabel(d.from)} → ${L.stageLabel(d.to)}`;
   if (a.action === 'link') return '메일 스레드 연결';
   if (a.action === 'undo') return '되돌림';
   if (a.action === 'substep' || a.action === 'check') return `${d.name} ${d.done ? '체크' : '체크 해제'}`;
@@ -540,8 +540,8 @@ function Board({ session, me, onLogout }) {
   const groups = L.groupByStage(visible);
   const now = new Date();
   const openChecks = (kind) => data.checks.filter((c) => c.kind === kind && !c.done).length;
-  const stageCols = L.STAGES.slice(0, -1).map((s) => [s, groups[s]]);
-  const cols = showDone ? [...stageCols, ['완료 / 취소', groups.done]] : stageCols;
+  const stageCols = L.STAGES.map((s) => [L.stageLabel(s), groups[s]]);
+  const cols = showDone ? [...stageCols, ['취소', groups.done]] : stageCols;
   const detail = open && data.shoots.find((s) => s.id === open);
 
   return (
@@ -550,7 +550,7 @@ function Board({ session, me, onLogout }) {
         <h1 className="font-bold mr-auto">촬영 현황</h1>
         <button className={btn} onClick={() => setPanel('reviews')}>⚠ 확인 필요 {data.reviews.length}</button>
         <button className={btn} aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>{onlyMine ? '전체 보기' : '내 할 일만 보기'}</button>
-        <button className={btn} aria-pressed={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? '완료된 건 숨기기' : '완료된 건 보기'}</button>
+        <button className={btn} aria-pressed={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? '취소된 건 숨기기' : '취소된 건 보기'}</button>
         {isAdmin && <button className={btn} onClick={() => setPanel('settings')}>설정</button>}
         <button className={btn} onClick={onLogout}>로그아웃</button>
       </header>

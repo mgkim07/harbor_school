@@ -1,16 +1,18 @@
 // 대시보드 순수 로직. 브라우저(window.ShootLogic)와 Node(module.exports) 양쪽에서 쓴다.
 // 입력은 Supabase DB 행(snake_case)이다. 단계 목록은 apps-script/rules.js와 같아야 한다.
 const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송'];
-const DONE_STAGES = ['완성본 발송', '취소'];
+// 화면에 보이는 단계 이름. DB 값은 그대로 두고 표시만 바꾼다.
+const STAGE_LABELS = { '완성본 발송': '완성본 발송 완료' };
+const stageLabel = (s) => STAGE_LABELS[s] || s;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 단계별 묶기. 완성본 발송과 취소는 done 하나로 모은다.
+// 단계별 묶기. 취소만 done으로 따로 모은다.
 function groupByStage(shoots) {
   const out = {};
-  for (const s of STAGES.slice(0, -1)) out[s] = [];
+  for (const s of STAGES) out[s] = [];
   out.done = [];
   for (const shoot of shoots) {
-    if (DONE_STAGES.includes(shoot.stage)) out.done.push(shoot);
+    if (shoot.stage === '취소') out.done.push(shoot);
     else if (out[shoot.stage]) out[shoot.stage].push(shoot);
   }
   return out;
@@ -39,6 +41,6 @@ function mine(shoots, substeps, email) {
   return shoots.filter((s) => ids.has(s.id));
 }
 
-const api = { STAGES, groupByStage, progress, overdueDays, mine };
+const api = { STAGES, stageLabel, groupByStage, progress, overdueDays, mine };
 if (typeof module !== 'undefined') module.exports = api;
 else window.ShootLogic = api;

@@ -17,7 +17,7 @@ test('overdueDays: 기준이 없거나 안 넘으면 null', () => {
   assert.equal(L.overdueDays(s, { '촬영 중': 5 }, new Date('2026-12-07')), 1);
 });
 
-test('groupByStage: 단계 순서대로 묶고 취소·완성본은 done으로', () => {
+test('groupByStage: 단계 순서대로 묶고 취소만 done으로', () => {
   const g = L.groupByStage([
     shoot('a', '촬영 대기'),
     shoot('b', '리터칭 진행 중'),
@@ -25,11 +25,14 @@ test('groupByStage: 단계 순서대로 묶고 취소·완성본은 done으로',
     shoot('d', '완성본 발송'),
     shoot('e', '촬영 대기'),
   ]);
-  assert.deepEqual(Object.keys(g), ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', 'done']);
+  assert.deepEqual(Object.keys(g), ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송', 'done']);
   assert.deepEqual(g['촬영 대기'].map((s) => s.id), ['a', 'e']);
   assert.deepEqual(g['촬영 중'], []);
   assert.deepEqual(g['리터칭 진행 중'].map((s) => s.id), ['b']);
-  assert.deepEqual(g.done.map((s) => s.id), ['c', 'd']);
+  assert.deepEqual(g['완성본 발송'].map((s) => s.id), ['d']);
+  assert.deepEqual(g.done.map((s) => s.id), ['c']);
+  assert.equal(L.stageLabel('완성본 발송'), '완성본 발송 완료');
+  assert.equal(L.stageLabel('촬영 중'), '촬영 중');
 });
 
 test('progress: done_at이 있는 세부 단계만 완료', () => {
