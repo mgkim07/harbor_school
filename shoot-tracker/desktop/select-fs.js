@@ -1,4 +1,4 @@
-// 파일 I/O. 원본(from)은 읽기 전용: 복사는 COPYFILE_EXCL로만 한다.
+// 파일 I/O. 원본(from)은 읽기 전용: 쓰기·이름 변경·삭제는 대상 폴더의 .part와 to에만 한다.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
