@@ -20,7 +20,8 @@ create table shoots (
   first_start      timestamptz,
   last_end         timestamptz,
   has_extra_event  boolean not null default false,
-  missing_email    boolean not null default false
+  missing_email    boolean not null default false,
+  raw_folder       text                  -- 원본 폴더 절대 경로(맥 프로그램이 쓰는 값, set_raw_folder로만 바뀜)
 );
 
 create table shoot_events (
@@ -107,7 +108,7 @@ create table activity_log (
   id       bigserial primary key,
   shoot_id uuid references shoots(id),
   actor    text not null,            -- 이메일 또는 'auto'
-  action   text not null,            -- stage | link | undo
+  action   text not null,            -- stage | link | undo | raw_folder | select_copy
   detail   jsonb not null default '{}',
   at       timestamptz not null default now()
 );
@@ -269,6 +270,35 @@ revoke execute on function is_member(), is_admin(), _check_caller(text), _caller
 grant execute on function is_member(), is_admin(), _check_caller(text), _caller(),
   set_stage(uuid,text,text,text,text), link_thread(text,uuid,text,text),
   undo_activity(bigint), resolve_review(bigint,uuid,text) to authenticated, service_role;
+
+-- 맥 프로그램용: 촬영 건의 원본 폴더 경로 저장, 셀렉 복사 결과 기록.
+-- (이 두 action은 undo_activity 대상이 아니다.)
+create function set_raw_folder(p_shoot uuid, p_path text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _caller(); v_from text;
+begin
+  if p_path is null or left(p_path, 1) <> '/' or length(p_path) > 1000 then
+    raise exception 'invalid path';
+  end if;
+  select raw_folder into v_from from shoots where id = p_shoot for update;
+  if not found then raise exception 'shoot not found'; end if;
+  if v_from is not distinct from p_path then return; end if;
+  update shoots set raw_folder = p_path where id = p_shoot;
+  insert into activity_log (shoot_id, actor, action, detail)
+    values (p_shoot, v_actor, 'raw_folder', jsonb_build_object('from', v_from, 'to', p_path));
+end $$;
+
+create function log_select_copy(p_shoot uuid, p_result jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _caller();
+begin
+  if jsonb_typeof(p_result) is distinct from 'object' then raise exception 'invalid result'; end if;
+  if length(p_result::text) > 100000 then raise exception 'result too large'; end if;
+  if not exists (select 1 from shoots where id = p_shoot) then raise exception 'shoot not found'; end if;
+  insert into activity_log (shoot_id, actor, action, detail) values (p_shoot, v_actor, 'select_copy', p_result);
+end $$;
+revoke execute on function set_raw_folder(uuid,text), log_select_copy(uuid,jsonb) from public, anon;
+grant execute on function set_raw_folder(uuid,text), log_select_copy(uuid,jsonb) to authenticated, service_role;
 
 -- ---------- 입력자 위조 방지 트리거(substeps, checks) ----------
 -- 대시보드가 직접 쓰는 테이블. 멤버는 done_by/done_at을 못 정하고, 체크 변경은 activity_log에 남는다.
