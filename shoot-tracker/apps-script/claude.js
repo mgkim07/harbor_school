@@ -25,7 +25,7 @@ const CLAUDE_ANSWER_SCHEMA = {
 };
 const CLAUDE_SUMMARY_SCHEMA = {
   type: 'object',
-  properties: { summary: { type: 'string' }, todo: { type: ['string', 'null'] } },
+  properties: { summary: { type: 'string' }, todo: { anyOf: [{ type: 'string' }, { type: 'null' }] } },
   required: ['summary', 'todo'],
   additionalProperties: false,
 };
@@ -78,9 +78,12 @@ function askClaude(kind, payload, allowedAnswers) {
   if (!key) throw new ClaudeError('CLAUDE_API_KEY not set');
   const req = buildRequest(kind, payload, props.getProperty('CLAUDE_MODEL') || 'claude-opus-5-5');
   req.headers['x-api-key'] = key;
-  const resp = UrlFetchApp.fetch(req.url, {
-    method: 'post', headers: req.headers, payload: JSON.stringify(req.body), muteHttpExceptions: true,
-  });
+  let resp;
+  try {
+    resp = UrlFetchApp.fetch(req.url, {
+      method: 'post', headers: req.headers, payload: JSON.stringify(req.body), muteHttpExceptions: true,
+    });
+  } catch (e) { throw new ClaudeError('fetch failed: ' + (e && e.message)); } // DNS/timeout/quota still throw
   let json;
   try { json = JSON.parse(resp.getContentText()); } catch (e) { throw new ClaudeError('response not JSON (HTTP ' + resp.getResponseCode() + ')'); }
   return parseResponse(resp.getResponseCode(), json, kind, allowedAnswers);

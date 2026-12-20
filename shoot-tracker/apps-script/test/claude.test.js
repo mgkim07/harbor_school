@@ -63,3 +63,19 @@ test('parseResponse summary', () => {
     { summary: '안내', todo: null });
   assert.throws(() => parseResponse(200, txt('{"todo":null}'), 'summary', null), ClaudeError);
 });
+
+test('schemas avoid unsupported keywords and use anyOf for nullable todo', () => {
+  const r = buildRequest('summary', { msg }, 'm');
+  assert.deepEqual(r.body.output_config.format.schema.properties.todo, { anyOf: [{ type: 'string' }, { type: 'null' }] });
+  const bad = (o) => o && typeof o === 'object' && (Array.isArray(o.type) ||
+    ['minimum', 'maximum', 'minLength', 'maxLength'].some((k) => k in o) || Object.values(o).some(bad));
+  for (const k of CLAUDE_KINDS) assert.equal(bad(buildRequest(k, {}, 'm').body.output_config.format.schema), false, k);
+});
+
+test('askClaude wraps fetch failures in ClaudeError', () => {
+  globalThis.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === 'CLAUDE_API_KEY' ? 'k' : null) }) };
+  globalThis.UrlFetchApp = { fetch: () => { throw new Error('DNS error'); } };
+  try {
+    assert.throws(() => askClaude('summary', { msg }, null), (e) => e instanceof ClaudeError && /DNS error/.test(e.message));
+  } finally { delete globalThis.PropertiesService; delete globalThis.UrlFetchApp; }
+});
