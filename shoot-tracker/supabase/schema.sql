@@ -1,0 +1,253 @@
+-- 촬영 워크플로우 스키마. Supabase SQL Editor에서 실행한다(여러 번 실행해도 안전하지 않음: 새 프로젝트용).
+-- Apps Script는 service_role 키로, 대시보드는 로그인한 멤버(authenticated)로 접근한다.
+
+create table members (
+  email    text primary key,
+  name     text not null default '',
+  is_admin boolean not null default false
+);
+
+create table shoots (
+  id               uuid primary key default gen_random_uuid(),
+  group_key        text unique not null,
+  tag              text,
+  title            text not null default '',
+  client_emails    text[] not null default '{}',
+  stage            text not null default '촬영 대기'
+    check (stage in ('촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 진행 중','완성본 발송','취소')),
+  stage_changed_at timestamptz not null default now(),
+  first_start      timestamptz,
+  last_end         timestamptz,
+  has_extra_event  boolean not null default false,
+  missing_email    boolean not null default false
+);
+
+create table shoot_events (
+  calendar_event_id text primary key,
+  shoot_id          uuid not null references shoots(id),
+  start_at          timestamptz,
+  end_at            timestamptz,
+  cancelled         boolean not null default false
+);
+
+create table threads (
+  gmail_thread_id text primary key,
+  shoot_id        uuid not null references shoots(id)
+);
+
+create table messages (
+  gmail_message_id text primary key,
+  gmail_thread_id  text not null,
+  shoot_id         uuid references shoots(id),
+  direction        text not null check (direction in ('in','out')),
+  from_addr        text,
+  subject          text,
+  sent_at          timestamptz,
+  summary          text,
+  todo             text,
+  decision_reason  text
+);
+create index on messages(gmail_thread_id);
+
+create table review_queue (
+  id                  bigserial primary key,
+  gmail_message_id    text,
+  shoot_id            uuid references shoots(id),
+  kind                text not null check (kind in ('which_shoot','stage','revision','no_shoot','claude_error')),
+  candidate_shoot_ids uuid[] not null default '{}',
+  proposed_stage      text,
+  reason              text,
+  created_at          timestamptz not null default now(),
+  resolved_by         text,
+  resolved_at         timestamptz
+);
+
+create table substep_templates (
+  id       serial primary key,
+  stage    text not null,
+  position int not null,
+  name     text not null
+);
+
+create table substeps (
+  id             bigserial primary key,
+  shoot_id       uuid not null references shoots(id),
+  template_id    int references substep_templates(id),
+  name           text not null,
+  position       int not null,
+  assignee_email text,
+  done_by        text,
+  done_at        timestamptz,
+  unique (shoot_id, template_id)
+);
+
+create table check_kinds (
+  kind  text primary key,
+  label text not null,
+  rule  jsonb
+);
+
+create table checks (
+  id                bigserial primary key,
+  shoot_id          uuid not null references shoots(id),
+  kind              text not null references check_kinds(kind),
+  done              boolean not null default false,
+  done_by           text,
+  done_at           timestamptz,
+  source_message_id text,
+  unique (shoot_id, kind)
+);
+
+create table activity_log (
+  id       bigserial primary key,
+  shoot_id uuid references shoots(id),
+  actor    text not null,            -- 이메일 또는 'auto'
+  action   text not null,            -- stage | link | undo
+  detail   jsonb not null default '{}',
+  at       timestamptz not null default now()
+);
+
+create table settings (
+  key   text primary key,
+  value jsonb not null
+);
+
+-- ---------- 보안 헬퍼 ----------
+create function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from members where lower(email) = lower(coalesce(auth.jwt()->>'email','')));
+$$;
+
+create function is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from members
+                 where lower(email) = lower(coalesce(auth.jwt()->>'email','')) and is_admin);
+$$;
+
+-- 호출자 확인. service_role이면 p_actor 그대로('auto' 포함), 아니면 멤버 본인 이메일만 허용.
+create function _check_caller(p_actor text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_email text := lower(coalesce(auth.jwt()->>'email',''));
+begin
+  if coalesce(auth.jwt()->>'role','') = 'service_role' then
+    return p_actor;
+  end if;
+  if p_actor = 'auto' or not is_member() or lower(p_actor) <> v_email then
+    raise exception 'not allowed';
+  end if;
+  return v_email;
+end $$;
+
+-- p_actor 없는 RPC용: service_role이면 'auto', 멤버면 본인 이메일.
+create function _caller() returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce(auth.jwt()->>'role','') = 'service_role' then return 'auto'; end if;
+  if not is_member() then raise exception 'not allowed'; end if;
+  return lower(auth.jwt()->>'email');
+end $$;
+
+-- ---------- RPC ----------
+create function set_stage(p_shoot uuid, p_to text, p_actor text, p_reason text, p_message text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _check_caller(p_actor); v_from text;
+begin
+  select stage into v_from from shoots where id = p_shoot for update;
+  if not found then raise exception 'shoot not found'; end if;
+  if v_from = p_to then return; end if;  -- 중복 실행 방지(기록·세부 단계 모두 건너뜀)
+  update shoots set stage = p_to, stage_changed_at = now() where id = p_shoot;
+  insert into substeps (shoot_id, template_id, name, position)
+    select p_shoot, t.id, t.name, t.position from substep_templates t where t.stage = p_to
+    on conflict (shoot_id, template_id) do nothing;
+  insert into activity_log (shoot_id, actor, action, detail)
+    values (p_shoot, v_actor, 'stage',
+            jsonb_build_object('from', v_from, 'to', p_to, 'message', p_message, 'reason', p_reason));
+end $$;
+
+create function link_thread(p_thread text, p_shoot uuid, p_actor text, p_message text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _check_caller(p_actor);
+begin
+  insert into threads (gmail_thread_id, shoot_id) values (p_thread, p_shoot)
+    on conflict (gmail_thread_id) do update set shoot_id = excluded.shoot_id;
+  update messages set shoot_id = p_shoot where gmail_thread_id = p_thread;
+  insert into activity_log (shoot_id, actor, action, detail)
+    values (p_shoot, v_actor, 'link', jsonb_build_object('thread', p_thread, 'message', p_message));
+end $$;
+
+create function undo_activity(p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _caller(); a activity_log;
+begin
+  select * into a from activity_log where id = p_id for update;
+  if not found then raise exception 'activity not found'; end if;
+  if exists (select 1 from activity_log where action = 'undo' and (detail->>'undone')::bigint = p_id) then
+    raise exception 'already undone';
+  end if;
+  if a.action = 'stage' then
+    update shoots set stage = a.detail->>'from', stage_changed_at = now() where id = a.shoot_id;
+  elsif a.action = 'link' then
+    delete from threads where gmail_thread_id = a.detail->>'thread';
+    update messages set shoot_id = null where gmail_thread_id = a.detail->>'thread';
+    insert into review_queue (gmail_message_id, kind, candidate_shoot_ids, reason)
+      values (a.detail->>'message', 'which_shoot', array[a.shoot_id], '연결 되돌림');
+  else
+    raise exception 'cannot undo %', a.action;
+  end if;
+  insert into activity_log (shoot_id, actor, action, detail)
+    values (a.shoot_id, v_actor, 'undo', jsonb_build_object('undone', p_id));
+end $$;
+
+create function resolve_review(p_id bigint, p_shoot uuid, p_stage text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_actor text := _caller(); r review_queue; m messages; v_addr text;
+begin
+  select * into r from review_queue where id = p_id for update;
+  if not found then raise exception 'review not found'; end if;
+  if r.resolved_at is not null then raise exception 'already resolved'; end if;
+  select * into m from messages where gmail_message_id = r.gmail_message_id;
+  if p_shoot is not null and found then
+    perform link_thread(m.gmail_thread_id, p_shoot, v_actor, m.gmail_message_id);
+    -- from_addr가 "이름 <주소>" 형태여도 주소만 뽑는다
+    v_addr := lower(coalesce(substring(m.from_addr from '<([^>]+)>'), m.from_addr));
+    if m.direction = 'in' and v_addr is not null then
+      update shoots set client_emails = client_emails || v_addr
+        where id = p_shoot and not (v_addr = any (client_emails));
+    end if;
+  end if;
+  if p_stage is not null then
+    perform set_stage(coalesce(p_shoot, r.shoot_id), p_stage, v_actor, 'review', r.gmail_message_id);
+  end if;
+  update review_queue set resolved_by = v_actor, resolved_at = now() where id = p_id;
+end $$;
+
+revoke execute on function is_member(), is_admin(), _check_caller(text), _caller(),
+  set_stage(uuid,text,text,text,text), link_thread(text,uuid,text,text),
+  undo_activity(bigint), resolve_review(bigint,uuid,text) from public, anon;
+grant execute on function is_member(), is_admin(), _check_caller(text), _caller(),
+  set_stage(uuid,text,text,text,text), link_thread(text,uuid,text,text),
+  undo_activity(bigint), resolve_review(bigint,uuid,text) to authenticated, service_role;
+
+-- ---------- 권한 + RLS ----------
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update on all tables in schema public to authenticated;
+grant delete on members to authenticated;               -- RLS가 관리자만 허용
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+
+do $$
+declare t text;
+begin
+  for t in select tablename from pg_tables where schemaname = 'public' and tablename <> 'members' loop
+    execute format('alter table %I enable row level security', t);
+    execute format('create policy member_select on %I for select to authenticated using (is_member())', t);
+    execute format('create policy member_insert on %I for insert to authenticated with check (is_member())', t);
+    execute format('create policy member_update on %I for update to authenticated using (is_member()) with check (is_member())', t);
+  end loop;
+end $$;
+
+alter table members enable row level security;
+create policy member_select on members for select to authenticated using (is_member());
+create policy admin_insert  on members for insert to authenticated with check (is_admin());
+create policy admin_update  on members for update to authenticated using (is_admin()) with check (is_admin());
+create policy admin_delete  on members for delete to authenticated using (is_admin());
