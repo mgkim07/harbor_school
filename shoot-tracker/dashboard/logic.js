@@ -47,6 +47,16 @@ function mine(shoots, substeps, email) {
   return shoots.filter((s) => ids.has(s.id));
 }
 
-const api = { STAGES, stageLabel, groupByStage, progress, overdueDays, mine };
+// 확인 항목(결제 등)이 체크됐는지. 행이 없으면 아직 안 한 것이다.
+function isChecked(checks, shootId, kind) {
+  return checks.some((c) => c.shoot_id === shootId && c.kind === kind && c.done);
+}
+
+// 취소 건을 뺀 촬영 중 해당 확인 항목이 체크 안 된 건수.
+function uncheckedCount(shoots, checks, kind) {
+  return shoots.filter((s) => s.stage !== '취소' && !isChecked(checks, s.id, kind)).length;
+}
+
+const api = { STAGES, stageLabel, isChecked, uncheckedCount, groupByStage, progress, overdueDays, mine };
 if (typeof module !== 'undefined') module.exports = api;
 else window.ShootLogic = api;

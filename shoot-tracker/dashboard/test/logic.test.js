@@ -71,3 +71,16 @@ test('groupByStage: 각 칸은 촬영일이 이른 것부터, 촬영일 없는 �
   ]);
   assert.deepEqual(g['촬영 대기'].map((s) => s.id), ['early', 'late', 'none']);
 });
+
+test('isChecked·uncheckedCount: 체크된 행만 완료, 행 없으면 미확인, 취소 건은 세지 않음', () => {
+  const shoots = [shoot('a', '촬영 대기'), shoot('b', '촬영 대기'), shoot('c', '촬영 대기'), shoot('x', '취소')];
+  const checks = [
+    { shoot_id: 'a', kind: 'payment', done: true },
+    { shoot_id: 'b', kind: 'payment', done: false },
+    { shoot_id: 'c', kind: 'tax_invoice', done: true },
+  ];
+  assert.equal(L.isChecked(checks, 'a', 'payment'), true);
+  assert.equal(L.isChecked(checks, 'b', 'payment'), false);
+  assert.equal(L.isChecked(checks, 'c', 'payment'), false);
+  assert.equal(L.uncheckedCount(shoots, checks, 'payment'), 2);
+});
