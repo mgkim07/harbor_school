@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { CLAUDE_KINDS, ClaudeError, buildRequest, parseResponse } = require('../claude.js');
+const { CLAUDE_KINDS, ClaudeError, buildRequest, parseResponse, askClaude } = require('../claude.js');
 
 const msg = { id: 'm1', subject: '셀렉 안내', bodyPreview: 'x' };
 const txt = (t, stop = 'end_turn') => ({ stop_reason: stop, content: [{ type: 'text', text: t }] });
