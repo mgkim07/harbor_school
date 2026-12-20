@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>촬영 현황</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="logic.js"></script>
+<style>
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-stone-50 text-stone-900">
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef, useMemo } = React;
+const L = ShootLogic;
+const CFG = window.SHOOT_CONFIG || {};
+const configured = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('YOUR-PROJECT') && CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_ANON_KEY.includes('YOUR-ANON');
+const sb = configured ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
+
+const KIND_LABEL = { which_shoot: '어느 촬영 건인지 불명확', stage: '단계 이동 확인', revision: '수정 요청 의심', no_shoot: '해당 촬영 건 없음', claude_error: 'AI 판단 실패' };
+const btn = 'px-3 py-1.5 rounded border border-stone-400 bg-white text-sm hover:bg-stone-100 disabled:opacity-50';
+const btnPrimary = 'px-3 py-1.5 rounded bg-stone-800 text-white text-sm hover:bg-stone-700 disabled:opacity-50';
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('ko-KR') : '-');
+const fmtTime = (d) => (d ? new Date(d).toLocaleString('ko-KR') : '-');
+
+function Setup() {
+  return (
+    <div className="max-w-md mx-auto mt-16 p-6 bg-white border rounded">
+      <h1 className="text-lg font-bold mb-2">설정이 필요합니다</h1>
+      <p className="text-sm">dashboard/config.js의 SUPABASE_URL과 SUPABASE_ANON_KEY를 Supabase 프로젝트 값(Project Settings → API)으로 바꾼 뒤 새로고침하세요.</p>
+    </div>
+  );
+}
+
+function Login({ notify }) {
+  const [email, setEmail] = useState('');
+  const redirectTo = location.origin + location.pathname;
+  const google = async () => {
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    if (error) notify(error.message);
+  };
+  const magic = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
+    if (error) notify(error.message); else notify('로그인 링크를 메일로 보냈습니다. 메일을 확인하세요.');
+  };
+  return (
+    <div className="max-w-sm mx-auto mt-16 p-6 bg-white border rounded">
+      <h1 className="text-lg font-bold mb-4">촬영 현황</h1>
+      <button className={btnPrimary + ' w-full mb-4'} onClick={google}>Google로 로그인</button>
+      <form onSubmit={magic} className="space-y-2">
+        <label className="block text-sm" htmlFor="login-email">이메일</label>
+        <input id="login-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full border border-stone-400 rounded px-2 py-1.5" />
+        <button className={btn + ' w-full'} type="submit">이메일로 로그인 링크 받기</button>
+      </form>
+    </div>
+  );
+}
+
+function NotMember({ email }) {
+  return (
+    <div className="max-w-sm mx-auto mt-16 p-6 bg-white border rounded">
+      <p className="mb-1 text-sm text-stone-600">{email}</p>
+      <p className="font-bold mb-4">관리자에게 등록을 요청하세요</p>
+      <button className={btn} onClick={() => sb.auth.signOut()}>로그아웃</button>
+    </div>
+  );
+}
+
+function Card({ shoot, substeps, overdue, onOpen }) {
+  const p = L.progress(substeps);
+  return (
+    <button onClick={onOpen} className="w-full text-left bg-white border border-stone-300 rounded p-2.5 mb-2 hover:border-stone-500">
+      <div className="font-medium text-sm">{shoot.title || '(제목 없음)'}</div>
+      {shoot.tag && <div className="text-xs text-stone-600">{shoot.tag}</div>}
+      <div className="text-xs text-stone-600 mt-1">촬영일 {fmtDate(shoot.first_start)}</div>
+      {p.total > 0 && <div className="text-xs mt-1">진행 {p.done}/{p.total}</div>}
+      <div className="flex flex-wrap gap-1 mt-1">
+        {overdue != null && <span className="text-xs px-1.5 rounded bg-amber-100 text-amber-900">⏰ D+{overdue}</span>}
+        {shoot.missing_email && <span className="text-xs px-1.5 rounded bg-red-100 text-red-900">고객 메일 없음</span>}
+        {shoot.has_extra_event && <span className="text-xs px-1.5 rounded bg-sky-100 text-sky-900">추가 촬영 일정 있음</span>}
+      </div>
+    </button>
+  );
+}
+
+function Detail({ shoot, data, me, run, onClose }) {
+  const [extra, setExtra] = useState({ messages: [], activity: [] });
+  const [tick, setTick] = useState(0);
+  const tplStage = useMemo(() => Object.fromEntries(data.templates.map((t) => [t.id, t.stage])), [data.templates]);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [m, a] = await Promise.all([
+        sb.from('messages').select('*').eq('shoot_id', shoot.id).order('sent_at', { ascending: false }),
+        sb.from('activity_log').select('*').eq('shoot_id', shoot.id).order('at', { ascending: false }).limit(100),
+      ]);
+      if (m.error) run.toast(m.error.message);
+      if (a.error) run.toast(a.error.message);
+      if (alive) setExtra({ messages: m.data || [], activity: a.data || [] });
+    })();
+    return () => { alive = false; };
+  }, [shoot.id, tick, data.version]);
+  const subs = data.substeps.filter((s) => s.shoot_id === shoot.id && (s.template_id == null || tplStage[s.template_id] === shoot.stage)).sort((a, b) => a.position - b.position);
+  const checks = data.checks.filter((c) => c.shoot_id === shoot.id);
+  const undone = new Set(extra.activity.filter((a) => a.action === 'undo').map((a) => Number(a.detail.undone)));
+  const after = async (p) => { if (await run(p)) setTick((t) => t + 1); };
+  return (
+    <div className="fixed inset-0 bg-black/40 z-20 flex justify-end" role="dialog" aria-modal="true" aria-label="촬영 상세">
+      <div className="bg-white w-full max-w-xl h-full overflow-y-auto p-4">
+        <div className="flex justify-between items-start mb-3">
+          <div>
+            <h2 className="text-lg font-bold">{shoot.title}</h2>
+            <p className="text-sm text-stone-600">{shoot.tag} · {shoot.stage} · 고객 {shoot.client_emails.join(', ') || '없음'}</p>
+          </div>
+          <button className={btn} onClick={onClose}>닫기</button>
+        </div>
+
+        <section className="mb-4">
+          <label className="text-sm font-bold mr-2" htmlFor="stage-sel">단계 직접 변경</label>
+          <select id="stage-sel" className="border border-stone-400 rounded px-2 py-1 text-sm" value={shoot.stage}
+            onChange={(e) => after(sb.rpc('set_stage', { p_shoot: shoot.id, p_to: e.target.value, p_actor: me, p_reason: 'manual', p_message: null }))}>
+            {[...L.STAGES, '취소'].map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </section>
+
+        <section className="mb-4">
+          <h3 className="text-sm font-bold mb-1">세부 단계</h3>
+          {subs.length === 0 && <p className="text-sm text-stone-600">세부 단계가 없습니다.</p>}
+          {subs.map((s) => (
+            <div key={s.id} className="flex items-center gap-2 py-1 text-sm flex-wrap">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={s.done_at != null}
+                  onChange={(e) => run(sb.from('substeps').update({ done_at: e.target.checked ? new Date().toISOString() : null }).eq('id', s.id))} />
+                {s.name}
+              </label>
+              <label className="ml-auto flex items-center gap-1 text-xs text-stone-600">담당
+                <select className="border border-stone-400 rounded px-1 py-0.5 text-sm text-stone-900" value={s.assignee_email || ''}
+                  onChange={(e) => run(sb.from('substeps').update({ assignee_email: e.target.value || null }).eq('id', s.id))}>
+                  <option value="">없음</option>
+                  {data.members.map((m) => <option key={m.email} value={m.email}>{m.name || m.email}</option>)}
+                </select>
+              </label>
+              {s.done_at && <span className="w-full text-xs text-stone-500">{s.done_by} · {fmtTime(s.done_at)}</span>}
+            </div>
+          ))}
+        </section>
+
+        <section className="mb-4">
+          <h3 className="text-sm font-bold mb-1">확인 항목</h3>
+          {checks.length === 0 && <p className="text-sm text-stone-600">없음</p>}
+          {checks.map((c) => (
+            <label key={c.id} className="flex items-center gap-2 py-1 text-sm">
+              <input type="checkbox" checked={c.done} onChange={(e) => run(sb.from('checks').update({ done: e.target.checked }).eq('id', c.id))} />
+              {(data.checkKinds.find((k) => k.kind === c.kind) || {}).label || c.kind}
+              {c.done && <span className="text-xs text-stone-500">{c.done_by}</span>}
+            </label>
+          ))}
+        </section>
+
+        <section className="mb-4">
+          <h3 className="text-sm font-bold mb-1">연결된 메일</h3>
+          {extra.messages.length === 0 && <p className="text-sm text-stone-600">없음</p>}
+          {extra.messages.map((m) => (
+            <div key={m.gmail_message_id} className="border-t py-2 text-sm">
+              <a className="font-medium text-blue-800 underline" target="_blank" rel="noopener noreferrer" href={'https://mail.google.com/mail/u/0/#all/' + m.gmail_thread_id}>{m.subject || '(제목 없음)'}</a>
+              <div className="text-xs text-stone-600">{m.direction === 'in' ? '받음' : '보냄'} · {fmtTime(m.sent_at)}</div>
+              {m.summary && <p>{m.summary}</p>}
+              {m.todo && <p className="text-stone-700">할 일: {m.todo}</p>}
+            </div>
+          ))}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-bold mb-1">변경 기록</h3>
+          {extra.activity.map((a) => {
+            const canUndo = a.actor === 'auto' && (a.action === 'stage' || a.action === 'link') && !undone.has(Number(a.id));
+            return (
+              <div key={a.id} className="border-t py-1.5 text-sm flex items-start gap-2">
+                <div className="flex-1">
+                  <span className="text-xs text-stone-500">{fmtTime(a.at)} · {a.actor}</span>
+                  <div>{describe(a)}</div>
+                </div>
+                {canUndo && <button className={btn} onClick={() => after(sb.rpc('undo_activity', { p_id: a.id }))}>되돌리기</button>}
+              </div>
+            );
+          })}
+        </section>
+      </div>
+    </div>
+  );
+}
+function describe(a) {
+  const d = a.detail || {};
+  if (a.action === 'stage') return `단계 ${d.from} → ${d.to}`;
+  if (a.action === 'link') return '메일 스레드 연결';
+  if (a.action === 'undo') return '되돌림';
+  if (a.action === 'substep' || a.action === 'check') return `${d.name} ${d.done ? '체크' : '체크 해제'}`;
+  return a.action;
+}
+
+function Reviews({ data, run, onClose }) {
+  const [apply, setApply] = useState({});
+  const msgOf = (r) => data.reviewMsgs[r.gmail_message_id] || {};
+  const title = (id) => (data.shoots.find((s) => s.id === id) || {}).title || id;
+  const resolve = (r, shootId) => run(sb.rpc('resolve_review', { p_id: r.id, p_shoot: shootId, p_stage: (apply[r.id] ?? true) ? r.proposed_stage : null }));
+  return (
+    <div className="fixed inset-0 bg-black/40 z-20 flex justify-end" role="dialog" aria-modal="true" aria-label="확인 필요">
+      <div className="bg-white w-full max-w-xl h-full overflow-y-auto p-4">
+        <div className="flex justify-between mb-3"><h2 className="text-lg font-bold">⚠ 확인 필요 {data.reviews.length}</h2><button className={btn} onClick={onClose}>닫기</button></div>
+        {data.reviews.length === 0 && <p className="text-sm">확인할 항목이 없습니다.</p>}
+        {data.reviews.map((r) => {
+          const m = msgOf(r);
+          return (
+            <div key={r.id} className="border rounded p-3 mb-3 text-sm">
+              <div className="text-xs text-stone-600">{KIND_LABEL[r.kind] || r.kind}</div>
+              <div className="font-medium">{m.subject || '(메일 정보 없음)'}</div>
+              {m.summary && <p>{m.summary}</p>}
+              <p className="text-stone-700">이유: {r.reason}</p>
+              {r.proposed_stage && (
+                <label className="flex items-center gap-2 mt-1">
+                  <input type="checkbox" checked={apply[r.id] ?? true} onChange={(e) => setApply({ ...apply, [r.id]: e.target.checked })} />
+                  제안 단계 "{r.proposed_stage}"로 이동
+                </label>
+              )}
+              <div className="flex flex-wrap gap-2 mt-2">
+                {r.candidate_shoot_ids.map((id) => <button key={id} className={btnPrimary} onClick={() => resolve(r, id)}>{title(id)}</button>)}
+                <select aria-label="다른 촬영 건 선택" className="border border-stone-400 rounded px-2 py-1" value="" onChange={(e) => e.target.value && resolve(r, e.target.value)}>
+                  <option value="">다른 촬영 건…</option>
+                  {data.shoots.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                </select>
+                <button className={btn} onClick={() => run(sb.rpc('resolve_review', { p_id: r.id, p_shoot: null, p_stage: null }))}>무시</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Settings({ data, run, onClose }) {
+  const [nm, setNm] = useState({ email: '', name: '' });
+  const [tpl, setTpl] = useState({});
+  const od = (data.settings.overdue_days) || {};
+  const [thr, setThr] = useState(String(data.settings.threshold ?? 0.8));
+  const saveSetting = (key, value) => run(sb.from('settings').upsert({ key, value }));
+  return (
+    <div className="fixed inset-0 bg-black/40 z-20 flex justify-end" role="dialog" aria-modal="true" aria-label="설정">
+      <div className="bg-white w-full max-w-xl h-full overflow-y-auto p-4 text-sm">
+        <div className="flex justify-between mb-3"><h2 className="text-lg font-bold">설정</h2><button className={btn} onClick={onClose}>닫기</button></div>
+
+        <h3 className="font-bold mb-1">멤버</h3>
+        {data.members.map((m) => (
+          <div key={m.email} className="flex items-center gap-2 py-1 flex-wrap">
+            <span className="flex-1 min-w-0 break-all">{m.name} {m.email}</span>
+            <label className="flex items-center gap-1"><input type="checkbox" checked={m.is_admin} onChange={(e) => run(sb.from('members').update({ is_admin: e.target.checked }).eq('email', m.email))} />관리자</label>
+            <button className={btn} onClick={() => confirm(m.email + ' 삭제할까요?') && run(sb.from('members').delete().eq('email', m.email))}>삭제</button>
+          </div>
+        ))}
+        <form className="flex gap-2 mt-2 flex-wrap" onSubmit={(e) => { e.preventDefault(); run(sb.from('members').insert({ email: nm.email.trim().toLowerCase(), name: nm.name })).then((ok) => ok && setNm({ email: '', name: '' })); }}>
+          <input aria-label="새 멤버 이메일" type="email" required placeholder="이메일" className="border border-stone-400 rounded px-2 py-1 flex-1 min-w-[10rem]" value={nm.email} onChange={(e) => setNm({ ...nm, email: e.target.value })} />
+          <input aria-label="새 멤버 이름" placeholder="이름" className="border border-stone-400 rounded px-2 py-1 w-28" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} />
+          <button className={btnPrimary} type="submit">추가</button>
+        </form>
+
+        <h3 className="font-bold mt-6 mb-1">지연 기준 일수 (단계별)</h3>
+        {L.STAGES.map((s) => (
+          <label key={s} className="flex items-center gap-2 py-0.5">
+            <span className="w-44">{s}</span>
+            <input type="number" min="0" className="border border-stone-400 rounded px-2 py-1 w-20" defaultValue={od[s] ?? ''} placeholder="없음"
+              onBlur={(e) => { const next = { ...od }; if (e.target.value === '') delete next[s]; else next[s] = Number(e.target.value); saveSetting('overdue_days', next); }} />일
+          </label>
+        ))}
+
+        <h3 className="font-bold mt-6 mb-1">확신 기준값 (0~1)</h3>
+        <input aria-label="확신 기준값" type="number" step="0.05" min="0" max="1" className="border border-stone-400 rounded px-2 py-1 w-24" value={thr}
+          onChange={(e) => setThr(e.target.value)} onBlur={() => { const v = Number(thr); if (v >= 0 && v <= 1) saveSetting('threshold', v); else notifyBad(run); }} />
+
+        <h3 className="font-bold mt-6 mb-1">세부 단계 템플릿</h3>
+        {L.STAGES.map((s) => {
+          const list = data.templates.filter((t) => t.stage === s).sort((a, b) => a.position - b.position);
+          const next = list.length ? Math.max(...list.map((t) => t.position)) + 1 : 1;
+          return (
+            <div key={s} className="mb-3">
+              <div className="font-medium">{s}</div>
+              {list.map((t) => (
+                <div key={t.id} className="flex items-center gap-2 py-0.5">
+                  <input aria-label={s + ' 순서'} type="number" className="border border-stone-400 rounded px-1 py-1 w-14" defaultValue={t.position}
+                    onBlur={(e) => Number(e.target.value) !== t.position && run(sb.from('substep_templates').update({ position: Number(e.target.value) }).eq('id', t.id))} />
+                  <input aria-label={s + ' 이름'} className="border border-stone-400 rounded px-2 py-1 flex-1" defaultValue={t.name}
+                    onBlur={(e) => e.target.value !== t.name && e.target.value.trim() && run(sb.from('substep_templates').update({ name: e.target.value.trim() }).eq('id', t.id))} />
+                  <button className={btn} onClick={() => run(sb.from('substep_templates').delete().eq('id', t.id))}>삭제</button>
+                </div>
+              ))}
+              <form className="flex gap-2 mt-1" onSubmit={(e) => { e.preventDefault(); const name = (tpl[s] || '').trim(); if (name) run(sb.from('substep_templates').insert({ stage: s, position: next, name })).then((ok) => ok && setTpl({ ...tpl, [s]: '' })); }}>
+                <input aria-label={s + ' 새 단계 이름'} placeholder="새 세부 단계" className="border border-stone-400 rounded px-2 py-1 flex-1" value={tpl[s] || ''} onChange={(e) => setTpl({ ...tpl, [s]: e.target.value })} />
+                <button className={btn} type="submit">추가</button>
+              </form>
+            </div>
+          );
+        })}
+        <p className="text-xs text-stone-600">템플릿 변경은 이후 단계에 들어오는 촬영 건부터 적용됩니다.</p>
+      </div>
+    </div>
+  );
+}
+function notifyBad(run) { run.toast('0과 1 사이 값을 입력하세요.'); }
+
+function Board({ session, me, onLogout }) {
+  const [data, setData] = useState(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const [open, setOpen] = useState(null); // shoot id
+  const [panel, setPanel] = useState(null); // 'reviews' | 'settings'
+  const toast = useCallback((m) => { setToastMsg(m); setTimeout(() => setToastMsg(''), 6000); }, []);
+
+  const load = useCallback(async () => {
+    const q = (t, f) => (f ? f(sb.from(t).select('*')) : sb.from(t).select('*'));
+    const [shoots, substeps, checks, reviews, members, templates, settings, checkKinds] = await Promise.all([
+      q('shoots'), q('substeps'), q('checks'), q('review_queue', (x) => x.is('resolved_at', null).order('created_at')),
+      q('members'), q('substep_templates'), q('settings'), q('check_kinds'),
+    ]);
+    const errs = [shoots, substeps, checks, reviews, members, templates, settings, checkKinds].filter((r) => r.error);
+    if (errs.length) { toast(errs[0].error.message); return; }
+    const ids = reviews.data.map((r) => r.gmail_message_id).filter(Boolean);
+    const reviewMsgs = {};
+    if (ids.length) {
+      const m = await sb.from('messages').select('gmail_message_id,subject,summary').in('gmail_message_id', ids);
+      if (m.error) toast(m.error.message); else m.data.forEach((x) => { reviewMsgs[x.gmail_message_id] = x; });
+    }
+    const st = {}; settings.data.forEach((s) => { st[s.key] = s.value; });
+    setData((d) => ({ shoots: shoots.data, substeps: substeps.data, checks: checks.data, reviews: reviews.data, members: members.data,
+      templates: templates.data, settings: st, checkKinds: checkKinds.data, reviewMsgs, version: ((d && d.version) || 0) + 1 }));
+  }, [toast]);
+
+  useEffect(() => {
+    load();
+    let timer;
+    const debounced = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+    let ch = sb.channel('db');
+    ['shoots', 'substeps', 'review_queue', 'checks', 'activity_log'].forEach((table) => {
+      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, debounced);
+    });
+    ch.subscribe();
+    return () => { clearTimeout(timer); sb.removeChannel(ch); };
+  }, [load]);
+
+  // 호출 결과의 error를 토스트로 보이고 성공 여부를 돌려준다. 성공하면 바로 다시 불러온다.
+  const run = useMemo(() => {
+    const r = async (p) => {
+      const { error } = await p;
+      if (error) { toast(error.message); return false; }
+      load();
+      return true;
+    };
+    r.toast = toast;
+    return r;
+  }, [load, toast]);
+
+  if (!data) return <div className="p-6 text-sm">불러오는 중…{toastMsg && <div role="alert" className="mt-2 text-red-800">{toastMsg}</div>}</div>;
+
+  const isAdmin = data.members.some((m) => m.email.toLowerCase() === me && m.is_admin);
+  const visible = onlyMine ? L.mine(data.shoots, data.substeps, me) : data.shoots;
+  const groups = L.groupByStage(visible);
+  const now = new Date();
+  const openChecks = (kind) => data.checks.filter((c) => c.kind === kind && !c.done).length;
+  const stageCols = L.STAGES.slice(0, -1).map((s) => [s, groups[s]]);
+  const cols = showDone ? [...stageCols, ['완료 / 취소', groups.done]] : stageCols;
+  const detail = open && data.shoots.find((s) => s.id === open);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <header className="flex flex-wrap items-center gap-2 p-3 bg-white border-b">
+        <h1 className="font-bold mr-auto">촬영 현황</h1>
+        <button className={btn} onClick={() => setPanel('reviews')}>⚠ 확인 필요 {data.reviews.length}</button>
+        <button className={btn} aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>{onlyMine ? '전체 보기' : '내 할 일만 보기'}</button>
+        <button className={btn} aria-pressed={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? '완료된 건 숨기기' : '완료된 건 보기'}</button>
+        {isAdmin && <button className={btn} onClick={() => setPanel('settings')}>설정</button>}
+        <button className={btn} onClick={onLogout}>로그아웃</button>
+      </header>
+      <div className="px-3 py-2 text-sm text-stone-700 flex gap-4 flex-wrap">
+        <span>결제 미확인 {openChecks('payment')}</span>
+        <span>세금계산서 미발행 {openChecks('tax_invoice')}</span>
+      </div>
+      <main className="flex-1 overflow-x-auto px-3 pb-4">
+        <div className="flex gap-3 min-w-max">
+          {cols.map(([name, list]) => (
+            <section key={name} aria-label={name} className="w-64 shrink-0 bg-stone-100 rounded p-2">
+              <h2 className="text-sm font-bold mb-2">{name} <span className="font-normal text-stone-600">{list.length}</span></h2>
+              {list.map((s) => (
+                <Card key={s.id} shoot={s} substeps={data.substeps.filter((x) => x.shoot_id === s.id)}
+                  overdue={L.overdueDays(s, data.settings.overdue_days, now)} onOpen={() => setOpen(s.id)} />
+              ))}
+            </section>
+          ))}
+        </div>
+      </main>
+      {detail && <Detail shoot={detail} data={data} me={me} run={run} onClose={() => setOpen(null)} />}
+      {panel === 'reviews' && <Reviews data={data} run={run} onClose={() => setPanel(null)} />}
+      {panel === 'settings' && isAdmin && <Settings data={data} run={run} onClose={() => setPanel(null)} />}
+      {toastMsg && <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 bg-red-800 text-white text-sm px-4 py-2 rounded max-w-[90vw]">{toastMsg}</div>}
+    </div>
+  );
+}
+
+function App() {
+  const [session, setSession] = useState(undefined);
+  const [member, setMember] = useState(undefined); // undefined 확인 중, true/false
+  const [msg, setMsg] = useState('');
+  const notify = (m) => { setMsg(m); setTimeout(() => setMsg(''), 6000); };
+  useEffect(() => {
+    sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  const email = session && session.user.email.toLowerCase();
+  useEffect(() => {
+    if (!session) { setMember(undefined); return; }
+    sb.from('members').select('email').eq('email', email).then(({ data, error }) => {
+      if (error) { notify(error.message); setMember(false); } else setMember(data.length > 0);
+    });
+  }, [email]);
+  let body;
+  if (session === undefined) body = <div className="p-6 text-sm">불러오는 중…</div>;
+  else if (!session) body = <Login notify={notify} />;
+  else if (member === undefined) body = <div className="p-6 text-sm">확인 중…</div>;
+  else if (!member) body = <NotMember email={email} />;
+  else body = <Board session={session} me={email} onLogout={() => sb.auth.signOut()} />;
+  return <>{body}{msg && <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 bg-stone-800 text-white text-sm px-4 py-2 rounded max-w-[90vw]">{msg}</div>}</>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(configured ? <App /> : <Setup />);
+</script>
+</body>
+</html>
