@@ -14,10 +14,10 @@
 ## 3. Supabase 설정
 1. 새 프로젝트를 만듭니다. `schema.sql`은 **새 프로젝트에서 한 번만** 실행합니다(다시 실행하면 오류가 납니다. 처음부터 다시 하려면 새 프로젝트를 만드세요).
 2. Authentication → Sign In / Providers에서 **Confirm email**을 켭니다.
-3. 같은 곳에서 **Google**을 켭니다. Google Cloud Console에서 OAuth 클라이언트를 만들고(범위는 email, profile만) Client ID/Secret을 입력합니다. 이 범위는 구글 심사가 필요 없습니다.
-4. `supabase/seed.sql`의 `ADMIN_EMAIL_HERE`를 첫 관리자 이메일로 바꿉니다.
+3. 같은 곳에서 **Google**을 켭니다. Google Cloud Console에서 OAuth 클라이언트를 만들고(범위는 email, profile만) Client ID/Secret을 입력합니다. 이 범위는 구글 심사가 필요 없습니다. OAuth 동의 화면도 설정해야 하고, Supabase의 Google 설정 화면에 나오는 콜백 주소(`https://<프로젝트>.supabase.co/auth/v1/callback`)를 OAuth 클라이언트의 승인된 리디렉션 URI에 넣어야 합니다. 빠뜨리면 `redirect_uri` 오류가 납니다. (이메일 링크 로그인은 이 설정 없이도 됩니다.)
+4. `supabase/seed.sql`의 `ADMIN_EMAIL_HERE`를 첫 관리자 이메일로 바꿉니다. 이 관리자가 **로그인할 때 쓰는 이메일과 똑같아야** 합니다. 다르면 관리자가 잠깁니다.
 5. SQL Editor에서 `supabase/schema.sql` 전체를 실행하고, 이어서 바꾼 `seed.sql`을 실행합니다.
-6. Authentication → URL Configuration의 Site URL과 Redirect URLs에 대시보드 주소를 넣습니다(5번 단계에서 주소가 정해진 뒤 입력).
+6. Authentication → URL Configuration의 Site URL과 Redirect URLs에 대시보드 주소를 넣습니다("5. 대시보드 배포"에서 주소가 정해진 뒤 입력).
 7. Project Settings → API에서 Project URL, `anon` key, `service_role` key를 확인해 둡니다. `service_role` key는 비밀입니다.
 
 참고
@@ -27,8 +27,9 @@
 ## 4. Apps Script 설치 (공용 워크스페이스 계정으로)
 1. 터미널에서 `cd shoot-tracker/apps-script` 후 `npx @google/clasp login`. 이때 **공용 워크스페이스 계정**으로 로그인합니다.
 2. script.google.com에서 새 프로젝트를 만들고(설정에서 Script ID 확인), `.clasp.json`의 `REPLACE_WITH_SCRIPT_ID`를 그 값으로 바꿉니다.
-3. `npx @google/clasp push`로 코드를 올립니다.
-4. Apps Script 편집기 → 프로젝트 설정 → 스크립트 속성에 아래를 입력합니다.
+3. https://script.google.com/home/usersettings 에서 **Google Apps Script API**를 켭니다(공용 계정으로). 꺼져 있으면 push가 실패합니다.
+4. `npx @google/clasp push`로 코드를 올립니다.
+5. Apps Script 편집기 → 프로젝트 설정 → 스크립트 속성에 아래를 입력합니다.
 
 | 이름 | 내용 |
 |---|---|
@@ -37,21 +38,21 @@
 | `CLAUDE_API_KEY` | Anthropic API key (비밀) |
 | `CLAUDE_MODEL` | 선택. 비우면 `claude-opus-5-5`. 비용을 줄이려면 더 저렴한 모델(예: `claude-haiku-5-5`)을 적습니다 |
 | `SHOOT_CALENDAR_ID` | 촬영 캘린더 ID(캘린더 설정 → 캘린더 통합) |
-| `GMAIL_LAST_SYNC` | 운영 시작 시각의 Unix 초. 비워 두면 첫 실행 시각부터 처리합니다 |
+| `GMAIL_LAST_SYNC` | **비워 두세요.** 첫 실행 때 그 시각이 자동 기록되고, 이전 메일은 처리하지 않습니다 |
 
-5. 편집기에서 `setupTrigger`를 **한 번** 실행합니다(10분마다 `syncAll` 실행). 처음 실행하면 캘린더·Gmail 읽기 등 권한 승인을 요청하니 승인합니다.
-6. 확인: `syncAll`을 직접 한 번 실행하고, 실행 로그에 오류가 없는지 봅니다.
+6. 편집기에서 `setupTrigger`를 **한 번** 실행합니다(10분마다 `syncAll` 실행). 처음 실행하면 캘린더·Gmail 읽기 등 권한 승인을 요청하니 승인합니다.
+7. 확인: `syncAll`을 직접 한 번 실행하고, 실행 로그에 오류가 없는지 봅니다.
 
 ## 5. 대시보드 배포
 1. `dashboard/config.js`에 Project URL과 **anon key**만 넣습니다. service key는 절대 넣지 않습니다.
 2. Vercel에서 `shoot-tracker/dashboard` 폴더를 정적 사이트로 배포합니다(빌드 설정 없음).
-3. 나온 주소를 3-6번처럼 Supabase Site URL과 Redirect URLs에 넣습니다.
+3. 나온 주소를 "3. Supabase 설정" 6번처럼 Supabase Site URL과 Redirect URLs에 넣습니다.
 4. 관리자로 로그인(Google 또는 이메일 링크) → 오른쪽 위 **설정**의 멤버에서 팀원 이메일을 추가합니다. 명단에 없는 사람은 로그인해도 데이터를 볼 수 없습니다.
 
 ## 6. 운영 전환 (일반 Gmail에서 워크스페이스로 옮길 때)
 1. 기존 Gmail의 설정 → 전달 및 POP/IMAP에서 새 공용 계정으로 **자동 전달**을 켭니다.
 2. 이날부터 고객에게 나가는 메일은 새 공용 계정에서 보냅니다.
-3. `GMAIL_LAST_SYNC`는 전환 시각으로 둡니다. 그 이전 메일은 처리하지 않습니다.
+3. 운영 계정에서 `syncAll`을 한 번 실행합니다. `GMAIL_LAST_SYNC`가 비어 있으면 이 시각이 기록되어 이전 메일은 처리하지 않습니다. 시각을 직접 정해야 하면 편집기에서 `Math.floor(Date.now()/1000)` 값을 확인해 그 숫자를 넣습니다.
 4. 진행 중인 촬영 건은 대시보드에서 현재 단계를 한 번 직접 지정합니다.
 
 ## 7. 팀 규칙 (꼭 지키기)
@@ -67,6 +68,7 @@
 3. `[mgkim - 셀렉본]` 메일 발송 → 고객 셀렉본 수신 대기
 4. 고객 zip 회신 → 리터칭 진행 중
 5. `[mgkim - 완성본]` 메일 발송 → 완성본 발송
+단계 이동은 최대 10분 걸릴 수 있습니다. 4번의 zip 회신은 3번(셀렉본 메일) 단계가 화면에 나타난 뒤에 와야 인정됩니다.
 안 남으면 확인 필요 목록과 Apps Script 실행 로그를 먼저 봅니다.
 
 ## 9. 알아둘 한계
