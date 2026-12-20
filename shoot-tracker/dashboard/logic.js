@@ -6,9 +6,10 @@ const STAGE_LABELS = { '완성본 발송': '완성본 발송 완료' };
 const stageLabel = (s) => STAGE_LABELS[s] || s;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const FINAL_KEEP_DAYS = 60; // 완성본 발송 완료 칸에 보여 주는 기간(약 2달)
+const FINAL_KEEP_DAYS = 14; // 완성본 발송 완료 칸에 보여 주는 기간(2주)
 
-// 단계별 묶기. 취소만 done으로 따로 모은다. 완성본 발송 후 60일이 지난 건은 목록에서 뺀다(DB에는 남는다).
+// 단계별 묶기. 취소만 done으로 따로 모은다. 완성본 발송 후 14일이 지난 건은 목록에서 뺀다(DB에는 남는다).
+// 각 칸은 촬영일(first_start)이 이른 것부터. 촬영일이 없는 건은 맨 아래.
 function groupByStage(shoots, now = new Date()) {
   const out = {};
   for (const s of STAGES) out[s] = [];
@@ -18,6 +19,8 @@ function groupByStage(shoots, now = new Date()) {
     else if (shoot.stage === '완성본 발송' && now - new Date(shoot.stage_changed_at) > FINAL_KEEP_DAYS * DAY_MS) continue;
     else if (out[shoot.stage]) out[shoot.stage].push(shoot);
   }
+  const t = (x) => (x.first_start ? new Date(x.first_start).getTime() : Infinity);
+  for (const k in out) out[k].sort((a, b) => (t(a) === t(b) ? 0 : t(a) < t(b) ? -1 : 1));
   return out;
 }
 

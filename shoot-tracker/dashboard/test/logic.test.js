@@ -24,7 +24,7 @@ test('groupByStage: 단계 순서대로 묶고 취소만 done으로', () => {
     shoot('c', '취소'),
     shoot('d', '완성본 발송'),
     shoot('e', '촬영 대기'),
-  ]);
+  ], new Date('2026-12-02'));
   assert.deepEqual(Object.keys(g), ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송', 'done']);
   assert.deepEqual(g['촬영 대기'].map((s) => s.id), ['a', 'e']);
   assert.deepEqual(g['촬영 중'], []);
@@ -35,10 +35,10 @@ test('groupByStage: 단계 순서대로 묶고 취소만 done으로', () => {
   assert.equal(L.stageLabel('촬영 중'), '촬영 중');
 });
 
-test('groupByStage: 완성본 발송 후 60일이 지나면 목록에서 뺀다', () => {
-  const list = [shoot('d', '완성본 발송', { stage_changed_at: '2026-10-01T00:00:00Z' })];
-  assert.equal(L.groupByStage(list, new Date('2026-11-30T00:00:00Z'))['완성본 발송'].length, 1); // 60일째
-  assert.equal(L.groupByStage(list, new Date('2026-12-01T00:00:00Z'))['완성본 발송'].length, 0); // 61일째
+test('groupByStage: 완성본 발송 후 14일이 지나면 목록에서 뺀다', () => {
+  const list = [shoot('d', '완성본 발송', { stage_changed_at: '2026-11-01T00:00:00Z' })];
+  assert.equal(L.groupByStage(list, new Date('2026-11-15T00:00:00Z'))['완성본 발송'].length, 1); // 14일째
+  assert.equal(L.groupByStage(list, new Date('2026-11-16T00:00:00Z'))['완성본 발송'].length, 0); // 15일째
   const other = [shoot('b', '리터칭 진행 중', { stage_changed_at: '2026-01-01T00:00:00Z' })];
   assert.equal(L.groupByStage(other, new Date('2026-12-01T00:00:00Z'))['리터칭 진행 중'].length, 1);
 });
@@ -61,4 +61,13 @@ test('mine: 나에게 배정된 미완료 세부 단계가 있는 건만', () =>
   ];
   assert.deepEqual(L.mine(shoots, subs, 'me@x.com').map((s) => s.id), ['a']);
   assert.deepEqual(L.mine(shoots, subs, 'nobody@x.com'), []);
+});
+
+test('groupByStage: 각 칸은 촬영일이 이른 것부터, 촬영일 없는 건은 맨 아래', () => {
+  const g = L.groupByStage([
+    shoot('late', '촬영 대기', { first_start: '2026-12-20T01:00:00Z' }),
+    shoot('none', '촬영 대기', { first_start: null }),
+    shoot('early', '촬영 대기', { first_start: '2026-12-03T01:00:00Z' }),
+  ]);
+  assert.deepEqual(g['촬영 대기'].map((s) => s.id), ['early', 'late', 'none']);
 });
