@@ -242,6 +242,16 @@ begin
   update review_queue set resolved_by = v_actor, resolved_at = now() where id = p_id;
 end $$;
 
+-- Apps Script 전용: 같은 메일·같은 종류의 미해결 항목이 있으면 조용히 건너뛴다(재시도 중복 방지).
+create function add_review(p_message text, p_shoot uuid, p_kind text, p_candidates uuid[], p_proposed text, p_reason text)
+returns void language sql security definer set search_path = public as $$
+  insert into review_queue (gmail_message_id, shoot_id, kind, candidate_shoot_ids, proposed_stage, reason)
+    values (p_message, p_shoot, p_kind, coalesce(p_candidates, '{}'), p_proposed, p_reason)
+    on conflict do nothing;
+$$;
+revoke execute on function add_review(text,uuid,text,uuid[],text,text) from public, anon, authenticated;
+grant execute on function add_review(text,uuid,text,uuid[],text,text) to service_role;
+
 revoke execute on function is_member(), is_admin(), _check_caller(text), _caller(),
   set_stage(uuid,text,text,text,text), link_thread(text,uuid,text,text),
   undo_activity(bigint), resolve_review(bigint,uuid,text) from public, anon;

@@ -15,6 +15,12 @@ function fakeFetch(url, opts) {
   if (name.startsWith('rpc/')) {
     if (failRpcFor && body.p_message === failRpcFor && name === 'rpc/set_stage') return reply(500, { message: 'boom' });
     db.rpc.push({ name: name.slice(4), ...body });
+    if (name === 'rpc/add_review') {
+      if (!db.review_queue.some((r) => r.gmail_message_id === body.p_message && r.kind === body.p_kind)) {
+        db.review_queue.push({ gmail_message_id: body.p_message, shoot_id: body.p_shoot, kind: body.p_kind, reason: body.p_reason });
+      }
+      return reply(200, null);
+    }
     if (name === 'rpc/set_stage') { const s = db.shoots.find((x) => x.id === body.p_shoot); s.stage = body.p_to; }
     if (name === 'rpc/link_thread') db.threads.push({ gmail_thread_id: body.p_thread, shoot_id: body.p_shoot });
     return reply(200, null);
@@ -55,7 +61,15 @@ beforeEach(() => {
   globalThis.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => store[k] ?? null, setProperty: (k, v) => { store[k] = v; } }) };
   globalThis.UrlFetchApp = { fetch: fakeFetch };
   globalThis.CalendarApp = { getCalendarById: () => ({ getEvents: () => calEvents }) };
-  globalThis.GmailApp = { search: () => gmailThreads, getAliases: () => [] };
+  globalThis.GmailApp = {
+    getAliases: () => [],
+    // after:/before:(초) 구간에 메시지가 하나라도 있는 스레드를 최신순으로, start/max로 잘라 돌려준다.
+    search: (q, st, n) => {
+      const a = Number(/after:(\d+)/.exec(q)[1]) * 1000, b = Number(/before:(\d+)/.exec(q)[1]) * 1000;
+      const hit = gmailThreads.filter((t) => t.getMessages().some((m) => m.getDate() >= a && m.getDate() < b));
+      return hit.sort((x, y) => y.getMessages()[0].getDate() - x.getMessages()[0].getDate()).slice(st, st + n);
+    },
+  };
   globalThis.Session = { getEffectiveUser: () => ({ getEmail: () => 'me@co.com' }) };
   globalThis.summarize = () => ({ summary: 's', todo: 't' });
 });
@@ -97,7 +111,7 @@ test('outgoing 셀렉본 mail on known thread → messages insert then set_stage
 
 test('failure on one message holds GMAIL_LAST_SYNC before it, others still processed, retry works', () => {
   setupKnownThread();
-  gmailThreads = [{ getMessages: () => [gmsg('m1', '[mgkim - 셀렉본] a', '2026-12-05T00:00:00Z'), gmsg('m2', '[mgkim - 완성본] b', '2026-12-05T01:00:00Z')] }];
+  gmailThreads = [{ getMessages: () => [gmsg('m1', '[mgkim - 셀렉본] a', '2026-12-05T00:00:00Z'), gmsg('m2', '[mgkim - 완성본] b', '2026-12-05T00:30:00Z')] }];
   failRpcFor = 'm1';
   syncGmail(D('2026-12-06T00:00:00Z'));
   assert.ok(Number(props.GMAIL_LAST_SYNC) < D('2026-12-05T00:00:00Z') / 1000);
@@ -110,7 +124,7 @@ test('failure on one message holds GMAIL_LAST_SYNC before it, others still proce
 
 // ---- 리뷰 후 추가 ----
 const stubThreads = (n, t0 = '2026-12-02T00:00:00Z') => Array.from({ length: n }, (_, i) =>
-  ({ getMessages: () => [gmsg('x' + String(i).padStart(4, '0'), 'hi', new Date(D(t0).getTime() + i * 60000).toISOString())] }));
+  ({ getMessages: () => [gmsg('x' + String(i).padStart(4, '0'), 'hi', new Date(D(t0).getTime() + i * 20000).toISOString())] }));
 
 test('옛 일정(조회 기간 밖)은 사라진 것으로 보지 않아 완성본 건이 취소되지 않는다', () => {
   db.shoots.push({ id: 's1', group_key: 'tag:old', tag: 'old', stage: '완성본 발송', client_emails: ['c@x.com'], title: 'T' });
@@ -144,19 +158,44 @@ test('재시도해도 decideMessage는 한 번, 연결은 한 번, 3번 실패�
   assert.ok(Number(props.GMAIL_LAST_SYNC) >= D('2026-12-05T00:00:00Z') / 1000);
 });
 
-test('검색은 100개씩 페이지로 읽고, 5페이지에서 잘리면 SYNC를 가장 오래된 메일 앞에 둔다', () => {
-  const starts = [];
-  const all = stubThreads(520).reverse(); // 최신순
-  globalThis.GmailApp.search = (q, st, n) => { starts.push(st); return all.slice(st, st + n); };
+test('시간 구간으로 오래된 것부터 처리: 구간이 잘리면 반으로 줄이고, 모든 메일이 정확히 한 번 처리되며 SYNC가 미처리 메일을 건너뛰지 않는다', () => {
   db.shoots.push({ id: 's1', stage: '셀렉본 발송 대기', client_emails: [], title: 'T', tag: null });
   db.threads.push({ gmail_thread_id: 'th1', shoot_id: 's1' });
-  syncGmail(D('2026-12-10T00:00:00Z'));
-  assert.deepEqual(starts, [0, 100, 200, 300, 400]);
-  // 보인 것 중 가장 오래된 메일은 인덱스 20번(2026-12-02 00:20)
-  assert.ok(Number(props.GMAIL_LAST_SYNC) < D('2026-12-02T00:20:00Z') / 1000);
-  starts.length = 0; all.splice(0, 270); // 250개: 3페이지
-  syncGmail(D('2026-12-10T00:00:00Z'));
-  assert.deepEqual(starts, [0, 100, 200]);
+  const base = D('2026-12-02T00:00:00Z').getTime();
+  const mk = (id, ms) => ({ getMessages: () => [gmsg(id, 'hi', new Date(base + ms).toISOString())] });
+  gmailThreads = [];
+  for (let i = 0; i < 700; i++) gmailThreads.push(mk('a' + i, i * 5000));            // 첫 1시간에 700개: 구간이 5페이지(500)를 넘어 잘림
+  for (let j = 0; j < 100; j++) gmailThreads.push(mk('b' + j, 3600000 + j * 60000)); // 이후 구간
+  props.GMAIL_LAST_SYNC = String(base / 1000 + 600);
+  const seen = {};
+  globalThis.summarize = (m) => { seen[m.id] = (seen[m.id] || 0) + 1; return { summary: 's', todo: 't' }; };
+  const all = gmailThreads.map((t) => t.getMessages()[0]);
+  for (let run = 0; run < 40; run++) {
+    syncGmail(D('2026-12-02T04:00:00Z'));
+    const floor = (Number(props.GMAIL_LAST_SYNC) - 600) * 1000; // 다음 실행이 다시 보는 가장 이른 시각
+    const done = new Set(db.messages.filter((m) => m.decision_reason).map((m) => m.gmail_message_id));
+    for (const m of all) if (!done.has(m.getId())) assert.ok(m.getDate() >= floor, 'SYNC skipped ' + m.getId());
+    if (done.size === 800) break;
+  }
+  syncGmail(D('2026-12-02T04:00:00Z')); // 예산이 딱 맞게 끝난 경우를 위해 한 번 더
+  assert.equal(db.messages.filter((m) => m.decision_reason).length, 800);
+  assert.ok(Object.values(seen).every((c) => c === 1) && Object.keys(seen).length === 800);
+  assert.ok(Number(props.GMAIL_LAST_SYNC) >= D('2026-12-02T03:59:00Z') / 1000);
+  assert.ok(db.rpc.length === 0 || db.rpc.every((r) => r.name !== 'link_thread')); // 이미 연결된 스레드
+});
+
+test('add_review RPC: 같은 (메일, 종류)는 한 건만 쌓인다', () => {
+  setupKnownThread();
+  db.shoots.push({ id: 's2', stage: '촬영 대기', client_emails: [], title: 'T2', tag: null });
+  globalThis.decideMessage = () => ({ shootId: 's1', linkThread: false, toStage: null, ignore: false, reason: 'x', review: { kind: 'stage', candidateShootIds: ['s1'], proposedStage: '리터칭 진행 중', reason: 'r' } });
+  failRpcFor = 'zzz';
+  syncGmail(D('2026-12-06T00:00:00Z'));
+  db.messages[0].decision_reason = null; // 강제로 다시 처리
+  props.GMAIL_LAST_SYNC = String(D('2026-12-04T00:00:00Z') / 1000);
+  syncGmail(D('2026-12-06T00:10:00Z'));
+  globalThis.decideMessage = require('../decide.js').decideMessage;
+  assert.equal(db.rpc.filter((r) => r.name === 'add_review').length, 2);
+  assert.equal(db.review_queue.length, 1);
 });
 
 test('동기화 시작 시각(-600초) 이전의 옛 메일은 처리하지 않는다', () => {

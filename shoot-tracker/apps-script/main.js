@@ -108,8 +108,8 @@ function processMessage_(msg, threshold, prev) {
   }
   if (d.toStage && d.shootId) dbRpc('set_stage', { p_shoot: d.shootId, p_to: d.toStage, p_actor: 'auto', p_reason: d.reason, p_message: msg.id });
   if (d.review) {
-    dbInsertIgnore('review_queue', [{ gmail_message_id: msg.id, shoot_id: d.shootId, kind: d.review.kind,
-      candidate_shoot_ids: d.review.candidateShootIds, proposed_stage: d.review.proposedStage, reason: d.review.reason }]);
+    dbRpc('add_review', { p_message: msg.id, p_shoot: d.shootId, p_kind: d.review.kind,
+      p_candidates: d.review.candidateShootIds, p_proposed: d.review.proposedStage, p_reason: d.review.reason });
   }
   let s = { summary: null, todo: null };
   if (d.shootId && !d.summaryDone) {
@@ -128,52 +128,77 @@ function recordFailure_(msg, prev, err) {
   const attempts = ((prev && prev.attempts) || 0) + 1;
   const base = { gmail_message_id: msg.id, gmail_thread_id: msg.threadId, direction: msg.direction, attempts };
   if (attempts < MAX_ATTEMPTS) { dbUpsert('messages', [base], 'gmail_message_id'); return false; }
-  dbInsertIgnore('review_queue', [{ gmail_message_id: msg.id, kind: 'claude_error', candidate_shoot_ids: [], reason: '처리 실패 3회: ' + err.message }]);
+  dbRpc('add_review', { p_message: msg.id, p_shoot: null, p_kind: 'claude_error', p_candidates: [], p_proposed: null, p_reason: '처리 실패 3회: ' + err.message });
   dbUpsert('messages', [{ ...base, decision_reason: '처리 실패 3회: ' + err.message }], 'gmail_message_id');
   return true;
 }
 
+const SLICE_SEC = 3600;
+const MIN_SLICE_SEC = 300;
+const RUN_BUDGET_MS = 4 * 60 * 1000;
+
+// 한 구간 [from, to)(초)의 스레드를 모두 읽는다. 5페이지가 꽉 차면 잘렸다는 뜻(capped).
+function searchSlice_(from, to) {
+  const threads = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const got = GmailApp.search('after:' + from + ' before:' + to + ' -in:spam -in:trash', page * 100, 100);
+    threads.push(...got);
+    if (got.length < 100) return { threads, capped: false };
+  }
+  return { threads, capped: true };
+}
+
+// 오래된 쪽부터 시간 구간(기본 1시간)씩 처리하고, 끝까지 처리한 구간까지만 GMAIL_LAST_SYNC를 올린다.
+// shortcut: 최소 구간(5분)에서도 검색이 5페이지(500스레드)로 잘리면 그 구간의 일부 스레드를 놓칠 수 있다(큰 환경이면 MAX_PAGES를 올린다). 로그로만 알린다.
 function syncGmail(now) {
   now = now || new Date();
+  const t0 = Date.now();
   const p = props_();
-  const last = Number(p.getProperty('GMAIL_LAST_SYNC')) || Math.floor(now / 1000) - 86400;
+  const nowSec = Math.floor(now / 1000);
+  const last = Number(p.getProperty('GMAIL_LAST_SYNC')) || nowSec; // 처음 배포 전의 메일은 소급 처리하지 않는다
   const me = new Set([Session.getEffectiveUser().getEmail(), ...GmailApp.getAliases()].map((a) => a.toLowerCase()));
-  const q = 'after:' + (last - 600) + ' -in:spam -in:trash';
-  const threads = [];
-  let capped = true;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const got = GmailApp.search(q, page * 100, 100);
-    threads.push(...got);
-    if (got.length < 100) { capped = false; break; }
-  }
-  // 스레드에 섞여 있는 옛 메일(창 이전)은 소급 처리하지 않는다.
-  const all = [];
-  for (const th of threads) for (const m of th.getMessages()) if (m.getDate() >= (last - 600) * 1000) all.push(toMsg_(m, me));
-  all.sort((a, b) => a.date - b.date);
-  const rows = selectByIds_('messages', 'gmail_message_id,decision,attempts,decision_reason', 'gmail_message_id', all.map((m) => m.id));
-  const byId = new Map(rows.map((r) => [r.gmail_message_id, r]));
-  const fresh = filterNew(all, new Set(rows.filter((r) => r.decision_reason != null).map((r) => r.gmail_message_id)));
-  const batch = fresh.slice(0, GMAIL_BATCH);
   const settings = dbSelect('settings', 'select=*&key=eq.threshold');
   const threshold = settings.length ? Number(settings[0].value) : 0.8;
 
-  let firstFail = null;
-  for (const msg of batch) {
-    const prev = byId.get(msg.id);
-    try {
-      processMessage_(msg, threshold, prev);
-    } catch (e) {
-      console.error('message ' + msg.id + ': ' + e.message);
-      let finished = false;
-      try { finished = recordFailure_(msg, prev, e); } catch (e2) { console.error('record failure ' + msg.id + ': ' + e2.message); }
-      if (!finished && firstFail === null) firstFail = msg.date;
+  const floor = last - 600; // 이보다 오래된 메일(스레드에 섞인 옛 메일 포함)은 처리하지 않는다
+  let start = floor;
+  let slice = SLICE_SEC;
+  let progress = last;
+  let budget = GMAIL_BATCH;
+  while (start < nowSec && budget > 0 && Date.now() - t0 < RUN_BUDGET_MS) {
+    const end = Math.min(start + slice, nowSec);
+    const r = searchSlice_(start, end);
+    if (r.capped && slice > MIN_SLICE_SEC) { slice = Math.max(MIN_SLICE_SEC, Math.floor(slice / 2)); continue; }
+    if (r.capped) console.error('Gmail slice ' + start + '-' + end + ' still capped at ' + MAX_PAGES * 100 + ' threads; some mail may be missed');
+    const all = [];
+    for (const th of r.threads) for (const m of th.getMessages()) {
+      const t = m.getDate().getTime();
+      if (t >= start * 1000 && t < end * 1000 && t >= floor * 1000) all.push(toMsg_(m, me));
     }
+    all.sort((a, b) => a.date - b.date);
+    const rows = selectByIds_('messages', 'gmail_message_id,decision,attempts,decision_reason', 'gmail_message_id', all.map((m) => m.id));
+    const byId = new Map(rows.map((x) => [x.gmail_message_id, x]));
+    const fresh = filterNew(all, new Set(rows.filter((x) => x.decision_reason != null).map((x) => x.gmail_message_id)));
+    const batch = fresh.slice(0, budget);
+    let firstFail = null;
+    for (const msg of batch) {
+      const prev = byId.get(msg.id);
+      try {
+        processMessage_(msg, threshold, prev);
+      } catch (e) {
+        console.error('message ' + msg.id + ': ' + e.message);
+        let finished = false;
+        try { finished = recordFailure_(msg, prev, e); } catch (e2) { console.error('record failure ' + msg.id + ': ' + e2.message); }
+        if (!finished && firstFail === null) firstFail = msg.date;
+      }
+    }
+    budget -= batch.length;
+    if (firstFail !== null) { progress = Math.max(progress, Math.floor((firstFail - 1000) / 1000)); break; }
+    if (fresh.length > batch.length) { progress = Math.max(progress, Math.floor(batch[batch.length - 1].date / 1000)); break; }
+    progress = Math.max(progress, end);
+    start = end;
   }
-  let next = fresh.length > batch.length ? batch[batch.length - 1].date : now; // 남은 메일이 있으면 처리한 데까지만
-  // 검색이 잘렸으면 못 본 스레드가 더 오래된 쪽에 있다: 본 것 중 가장 오래된 메일 앞에서 멈춘다.
-  if (capped) next = new Date(Math.min(next, all.length ? all[0].date - 1000 : last * 1000));
-  if (firstFail !== null) next = new Date(Math.min(next, firstFail - 1000));
-  p.setProperty('GMAIL_LAST_SYNC', String(Math.max(Math.floor(next / 1000), last)));
+  p.setProperty('GMAIL_LAST_SYNC', String(progress));
 }
 
 function syncAll() {
