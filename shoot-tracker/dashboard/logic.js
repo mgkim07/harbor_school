@@ -1,0 +1,44 @@
+// 대시보드 순수 로직. 브라우저(window.ShootLogic)와 Node(module.exports) 양쪽에서 쓴다.
+// 입력은 Supabase DB 행(snake_case)이다. 단계 목록은 apps-script/rules.js와 같아야 한다.
+const STAGES = ['촬영 대기', '촬영 중', '셀렉본 발송 대기', '고객 셀렉본 수신 대기', '리터칭 진행 중', '완성본 발송'];
+const DONE_STAGES = ['완성본 발송', '취소'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 단계별 묶기. 완성본 발송과 취소는 done 하나로 모은다.
+function groupByStage(shoots) {
+  const out = {};
+  for (const s of STAGES.slice(0, -1)) out[s] = [];
+  out.done = [];
+  for (const shoot of shoots) {
+    if (DONE_STAGES.includes(shoot.stage)) out.done.push(shoot);
+    else if (out[shoot.stage]) out[shoot.stage].push(shoot);
+  }
+  return out;
+}
+
+// 세부 단계 진행도. done_at이 있으면 완료다.
+function progress(substeps) {
+  const done = substeps.filter((s) => s.done_at != null).length;
+  return { done, total: substeps.length };
+}
+
+// 단계 기준일을 넘긴 날수. 기준이 없거나 안 넘었으면 null.
+function overdueDays(shoot, overdueSettings, now) {
+  const threshold = overdueSettings && overdueSettings[shoot.stage];
+  if (threshold == null) return null;
+  const elapsed = Math.floor((now - new Date(shoot.stage_changed_at)) / DAY_MS);
+  const over = elapsed - threshold;
+  return over > 0 ? over : null;
+}
+
+// 나에게 배정된 미완료 세부 단계가 있는 촬영 건.
+function mine(shoots, substeps, email) {
+  const ids = new Set(
+    substeps.filter((s) => s.assignee_email === email && s.done_at == null).map((s) => s.shoot_id)
+  );
+  return shoots.filter((s) => ids.has(s.id));
+}
+
+const api = { STAGES, groupByStage, progress, overdueDays, mine };
+if (typeof module !== 'undefined') module.exports = api;
+else window.ShootLogic = api;
