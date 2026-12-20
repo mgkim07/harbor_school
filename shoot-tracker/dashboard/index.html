@@ -350,9 +350,12 @@ function Board({ session, me, onLogout }) {
     ['shoots', 'substeps', 'review_queue', 'checks', 'activity_log'].forEach((table) => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, debounced);
     });
-    ch.subscribe();
-    return () => { clearTimeout(timer); sb.removeChannel(ch); };
-  }, [load]);
+    let closing = false;
+    ch.subscribe((status) => {
+      if (!closing && ['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) toast('실시간 연결이 끊겼어요. 새로고침하면 최신 상태를 볼 수 있어요.');
+    });
+    return () => { closing = true; clearTimeout(timer); sb.removeChannel(ch); };
+  }, [load, toast]);
 
   // 호출 결과의 error를 토스트로 보이고 성공 여부를 돌려준다. 성공하면 바로 다시 불러온다.
   const run = useMemo(() => {

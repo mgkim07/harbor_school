@@ -323,3 +323,8 @@ create policy member_delete on substep_templates for delete to authenticated usi
 create policy admin_insert  on members for insert to authenticated with check (is_admin());
 create policy admin_update  on members for update to authenticated using (is_admin()) with check (is_admin());
 create policy admin_delete  on members for delete to authenticated using (is_admin());
+
+-- ---------- 실시간 ----------
+-- 대시보드가 postgres_changes를 받으려면 테이블이 supabase_realtime publication에 있어야 한다
+-- (Supabase 프로젝트에는 이 publication이 기본으로 있다). 로그인한 클라이언트에는 RLS가 그대로 적용된다.
+alter publication supabase_realtime add table shoots, substeps, review_queue, checks, activity_log;
