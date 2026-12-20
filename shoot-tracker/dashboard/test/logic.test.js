@@ -35,6 +35,14 @@ test('groupByStage: 단계 순서대로 묶고 취소만 done으로', () => {
   assert.equal(L.stageLabel('촬영 중'), '촬영 중');
 });
 
+test('groupByStage: 완성본 발송 후 60일이 지나면 목록에서 뺀다', () => {
+  const list = [shoot('d', '완성본 발송', { stage_changed_at: '2026-10-01T00:00:00Z' })];
+  assert.equal(L.groupByStage(list, new Date('2026-11-30T00:00:00Z'))['완성본 발송'].length, 1); // 60일째
+  assert.equal(L.groupByStage(list, new Date('2026-12-01T00:00:00Z'))['완성본 발송'].length, 0); // 61일째
+  const other = [shoot('b', '리터칭 진행 중', { stage_changed_at: '2026-01-01T00:00:00Z' })];
+  assert.equal(L.groupByStage(other, new Date('2026-12-01T00:00:00Z'))['리터칭 진행 중'].length, 1);
+});
+
 test('progress: done_at이 있는 세부 단계만 완료', () => {
   assert.deepEqual(L.progress([
     { done_at: '2026-12-02T00:00:00Z' },

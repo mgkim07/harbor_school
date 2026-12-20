@@ -537,8 +537,8 @@ function Board({ session, me, onLogout }) {
 
   const isAdmin = data.members.some((m) => m.email.toLowerCase() === me && m.is_admin);
   const visible = onlyMine ? L.mine(data.shoots, data.substeps, me) : data.shoots;
-  const groups = L.groupByStage(visible);
   const now = new Date();
+  const groups = L.groupByStage(visible, now);
   const openChecks = (kind) => data.checks.filter((c) => c.kind === kind && !c.done).length;
   const stageCols = L.STAGES.map((s) => [L.stageLabel(s), groups[s]]);
   const cols = showDone ? [...stageCols, ['취소', groups.done]] : stageCols;
