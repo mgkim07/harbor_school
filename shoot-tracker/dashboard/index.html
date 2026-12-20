@@ -139,7 +139,7 @@ function RawSection({ shoot, run }) {
   const [result, setResult] = useState('');
   const seq = useRef(0);
   const reset = () => { seq.current++; setPrev(null); setMsg(''); setResult(''); setCopying(null); };
-  useEffect(reset, [shoot.id]);
+  useEffect(reset, [shoot.id, shoot.raw_folder]);
   useEffect(() => {
     setFolder(null); setMsg('');
     if (!shoot.raw_folder) return;
@@ -172,7 +172,7 @@ function RawSection({ shoot, run }) {
     const f = e.dataTransfer.files[0];
     if (!f) return;
     if (!/\.zip$/i.test(f.name)) { reset(); setMsg('zip 파일만 읽을 수 있어요'); return; }
-    preview(desktop.pathForFile(f));
+    try { preview(desktop.pathForFile(f)); } catch (err) { reset(); setMsg(ipcMsg(err)); }
   };
   const copy = async () => {
     const { plan, token, zipName } = prev;
@@ -207,7 +207,7 @@ function RawSection({ shoot, run }) {
           <p className="text-amber-900 mt-1">{folder.disk ? `외장 디스크 '${folder.disk}'를 연결해 주세요` : '이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'}</p>
         )}
         <div className="flex flex-wrap gap-2 mt-1">
-          <button className={btn} onClick={pick}>{shoot.raw_folder ? '다른 폴더 지정' : '원본 폴더 지정'}</button>
+          <button className={btn} disabled={!!copying} onClick={pick}>{shoot.raw_folder ? '다른 폴더 지정' : '원본 폴더 지정'}</button>
           {shoot.raw_folder && folder && !folder.exists && <button className={btn} onClick={() => setRecheck((n) => n + 1)}>다시 확인</button>}
                   </div>
       </div>
