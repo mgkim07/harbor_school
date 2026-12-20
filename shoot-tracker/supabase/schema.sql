@@ -46,7 +46,9 @@ create table messages (
   sent_at          timestamptz,
   summary          text,
   todo             text,
-  decision_reason  text
+  decision_reason  text,
+  decision         jsonb,              -- decideMessage 결과(재시도 때 Claude를 다시 부르지 않으려고 저장)
+  attempts         int not null default 0
 );
 create index on messages(gmail_thread_id);
 
@@ -62,6 +64,8 @@ create table review_queue (
   resolved_by         text,
   resolved_at         timestamptz
 );
+-- 같은 메일의 같은 종류 미해결 항목은 하나만(Apps Script 재시도 중복 방지)
+create unique index review_queue_open_uq on review_queue (gmail_message_id, kind) where resolved_at is null;
 
 create table substep_templates (
   id       serial primary key,
@@ -205,7 +209,8 @@ begin
     end if;
     update messages set shoot_id = (a.detail->>'prev_shoot')::uuid where gmail_thread_id = a.detail->>'thread';
     insert into review_queue (gmail_message_id, kind, candidate_shoot_ids, reason)
-      values (a.detail->>'message', 'which_shoot', array[a.shoot_id], '연결 되돌림');
+      values (a.detail->>'message', 'which_shoot', array[a.shoot_id], '연결 되돌림')
+      on conflict do nothing;
   else
     raise exception 'cannot undo %', a.action;
   end if;

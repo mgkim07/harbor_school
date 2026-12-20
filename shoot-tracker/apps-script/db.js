@@ -21,12 +21,13 @@ function dbUpsert(table, rows, onConflict) {
   return dbCall('post', table + '?on_conflict=' + onConflict, rows, 'resolution=merge-duplicates,return=representation');
 }
 
-function dbInsert(table, rows) {
-  return dbCall('post', table, rows, 'return=representation');
+// 이미 있는 행(유니크 위반)은 조용히 건너뛴다.
+function dbInsertIgnore(table, rows) {
+  return dbCall('post', table, rows, 'resolution=ignore-duplicates,return=representation');
 }
 
 function dbRpc(name, args) {
   return dbCall('post', 'rpc/' + name, args);
 }
 
-if (typeof module !== 'undefined') module.exports = { dbSelect, dbUpsert, dbInsert, dbRpc };
+if (typeof module !== 'undefined') module.exports = { dbSelect, dbUpsert, dbInsertIgnore, dbRpc };
