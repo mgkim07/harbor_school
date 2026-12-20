@@ -1,0 +1,21 @@
+{
+  "name": "shoot-tracker-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "촬영 현황 맥 프로그램",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg --universal"
+  },
+  "devDependencies": {
+    "electron": "^41.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "kr.studio.shoottracker",
+    "productName": "촬영 현황",
+    "files": ["**/*", "!test/**", "!dist/**"],
+    "mac": { "identity": null, "category": "public.app-category.productivity", "target": "dmg" }
+  }
+}
