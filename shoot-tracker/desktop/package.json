@@ -16,6 +16,6 @@
     "appId": "kr.studio.shoottracker",
     "productName": "촬영 현황",
     "files": ["**/*", "!test/**", "!dist/**"],
-    "mac": { "identity": null, "category": "public.app-category.productivity", "target": "dmg" }
+    "mac": { "identity": "-", "hardenedRuntime": false, "category": "public.app-category.productivity", "target": "dmg" }
   }
 }

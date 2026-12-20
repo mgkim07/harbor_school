@@ -128,10 +128,12 @@ function Card({ shoot, substeps, overdue, onOpen }) {
 }
 
 const ipcMsg = (e) => String((e && e.message) || e).replace(/^[\s\S]*Error: /, '');
+const DENIED_MSG = "맥이 이 폴더 접근을 막았어요. 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '촬영 현황'을 허용해 주세요";
+const FORBIDDEN_MSG = '이 폴더는 원본 폴더로 쓸 수 없어요';
 
 // 맥 프로그램에서만: 원본 폴더 지정과 셀렉 원본 모으기
 function RawSection({ shoot, run }) {
-  const [folder, setFolder] = useState(null); // {exists, disk}
+  const [folder, setFolder] = useState(null); // {exists, disk, denied?, forbidden?}
   const [recheck, setRecheck] = useState(0);
   const [prev, setPrev] = useState(null); // {zipName, token, plan}
   const [msg, setMsg] = useState('');
@@ -151,7 +153,9 @@ function RawSection({ shoot, run }) {
   const pick = async () => {
     try {
       const p = await desktop.pickFolder();
-      if (p) run(sb.rpc('set_raw_folder', { p_shoot: shoot.id, p_path: p }));
+      if (!p) return;
+      if ((await desktop.checkFolder(p)).forbidden) { setMsg(FORBIDDEN_MSG); return; }
+      run(sb.rpc('set_raw_folder', { p_shoot: shoot.id, p_path: p }));
     } catch (e) { setMsg(ipcMsg(e)); }
   };
   const preview = async (zipPath) => {
@@ -185,10 +189,15 @@ function RawSection({ shoot, run }) {
     const alreadyThere = [...new Set([...plan.alreadyThere, ...r.alreadyThere])];
     if (my === seq.current) {
       setCopying(null);
-      setResult((r.failed ? `'${r.failed.name}'에서 멈췄어요: ${r.failed.error} — 다시 실행하면 이어서 복사해요` : `${r.copied}개 복사했어요`) + (alreadyThere.length ? ` (이미 셀렉 폴더에 있음 ${alreadyThere.length}개)` : ''));
+      setResult((r.failed ? `${r.copied}개 복사 후 '${r.failed.name}'에서 멈췄어요: ${r.failed.error} — 다시 실행하면 이어서 복사해요` : `사진 ${r.photos}장 복사했어요(보정 파일 포함 ${r.copied}개)`) + (alreadyThere.length ? ` (이미 셀렉 폴더에 있음 ${alreadyThere.length}개)` : ''));
+      // 다 끝났으면 같은 계획으로 다시 누를 수 없게(빈 '0개 복사' 기록 방지). 실패면 이어서 복사할 수 있게 둔다.
+      if (!r.failed) setPrev((p) => p && { ...p, token: null });
     }
+    const cap = (a) => a.slice(0, 200); // 기록 한 줄이 너무 커지지 않게
     run(sb.rpc('log_select_copy', { p_shoot: shoot.id, p_result: {
-      zip: zipName, total: plan.total, copied: r.copied, missing: plan.missing, skipped: plan.skipped.map((x) => x.name),
+      zip: zipName, total: plan.total, copied: r.copied, photos: r.photos,
+      missing: cap(plan.missing), missingCount: plan.missing.length,
+      skipped: cap(plan.skipped.map((x) => x.name)), skippedCount: plan.skipped.length,
       alreadyThere, failed: r.failed } }));
   };
 
@@ -204,7 +213,7 @@ function RawSection({ shoot, run }) {
           <p className="break-all">원본 폴더: {shoot.raw_folder}</p>
         )}
         {shoot.raw_folder && folder && !folder.exists && (
-          <p className="text-amber-900 mt-1">{folder.disk ? `외장 디스크 '${folder.disk}'를 연결해 주세요` : '이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'}</p>
+          <p className="text-amber-900 mt-1">{folder.denied ? DENIED_MSG : folder.forbidden ? FORBIDDEN_MSG : folder.disk ? `외장 디스크 '${folder.disk}'을(를) 연결해 주세요` : '이 맥에는 없는 폴더예요. 다른 맥의 내부 디스크에 있을 수 있어요'}</p>
         )}
         <div className="flex flex-wrap gap-2 mt-1">
           <button className={btn} disabled={!!copying} onClick={pick}>{shoot.raw_folder ? '다른 폴더 지정' : '원본 폴더 지정'}</button>
@@ -221,7 +230,7 @@ function RawSection({ shoot, run }) {
           {msg && <p role="alert" className="text-red-800 mt-2">{msg}</p>}
           {plan && (
             <div className="mt-2 space-y-1">
-              <p className="font-medium">복사 예정 {plan.copies.length}개 (사진 {plan.total}장)</p>
+              <p className="font-medium">복사 예정 사진 {plan.copies.filter((c) => !/\.xmp$/i.test(c.to)).length}장(보정 파일 포함 {plan.copies.length}개)</p>
               {plan.missing.length > 0 && <p>원본에서 못 찾음 {plan.missing.length}장: {plan.missing.join(', ')}</p>}
               {plan.skipped.length > 0 && <p>건너뜀 {plan.skipped.length}개: {plan.skipped.map((x) => `${x.name} (${x.reason})`).join(', ')}</p>}
               {already.length > 0 && <p>이미 셀렉 폴더에 있음 {already.length}개</p>}
@@ -233,7 +242,7 @@ function RawSection({ shoot, run }) {
           {result && <p role="status" className="mt-2 font-medium">{result}</p>}
         </div>
       )}
-      {shoot.raw_folder && !folder && msg && <p role="alert" className="text-red-800 mt-2 text-sm">{msg}</p>}
+      {!(shoot.raw_folder && folder && folder.exists) && msg && <p role="alert" className="text-red-800 mt-2 text-sm">{msg}</p>}
     </section>
   );
 }
@@ -355,7 +364,8 @@ function describe(a) {
   if (a.action === 'raw_folder') return `원본 폴더 지정: ${d.to}`;
   if (a.action === 'select_copy') {
     const miss = d.missing || [];
-    return `셀렉 원본 ${d.copied}개 복사` + (miss.length ? ` · 못 찾음 ${miss.length}장(${miss.slice(0, 5).join(', ')}${miss.length > 5 ? '…' : ''})` : '') + (d.failed ? ' · 중간에 멈춤' : '');
+    const missN = d.missingCount ?? miss.length;
+    return `셀렉 원본 ${d.photos ?? d.copied}장 복사` + (missN ? ` · 못 찾음 ${missN}장(${miss.slice(0, 5).join(', ')}${missN > 5 ? '…' : ''})` : '') + (d.skippedCount ? ` · 건너뜀 ${d.skippedCount}개` : '') + (d.failed ? ' · 중간에 멈춤' : '');
   }
   return a.action;
 }

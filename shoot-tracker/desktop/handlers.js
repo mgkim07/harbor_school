@@ -3,11 +3,15 @@ const path = require('node:path');
 const os = require('node:os');
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
-const { selectDirFor, diskNameOf, planCopy } = require('./select-core');
+const { RAW_EXTS, selectDirFor, diskNameOf, planCopy } = require('./select-core');
 
 const KEEP = 5;
 const nfc = (s) => path.resolve(s).normalize('NFC');
 const fail = (m) => Promise.reject(new Error(m));
+// macOS 개인정보 보호(파일 및 폴더)가 막으면 EPERM/EACCES가 난다.
+const isDenied = (e) => !!e && (e.code === 'EPERM' || e.code === 'EACCES');
+const DENIED_MSG = "맥이 이 폴더 접근을 막았어요. 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '촬영 현황'을 허용해 주세요";
+const mapDenied = (e) => { throw isDenied(e) ? new Error(DENIED_MSG) : e; };
 
 function isAllowedUrl(url, dashboardOrigin) {
   try { return new URL(url).origin === dashboardOrigin; } catch { return false; }
@@ -31,22 +35,28 @@ function createHandlers(deps = {}) {
     const r = nfc(p);
     return ['/', '/Volumes', '/Users', nfc(d.homedir())].includes(r);
   };
-  const isDir = async (p) => { try { return (await d.stat(p)).isDirectory(); } catch { return false; } };
+  // 접근이 막히면 'denied', 없으면 false
+  const isDir = async (p) => { try { return (await d.stat(p)).isDirectory(); } catch (e) { return isDenied(e) ? 'denied' : false; } };
 
   async function checkFolder(p) {
     if (!isAbs(p)) return { exists: false, disk: null };
-    return { exists: !forbidden(p) && (await isDir(p)), disk: diskNameOf(p) };
+    const disk = diskNameOf(p);
+    if (forbidden(p)) return { exists: false, disk, forbidden: true };
+    const r = await isDir(p);
+    return r === 'denied' ? { exists: false, disk, denied: true } : { exists: r, disk };
   }
 
   async function previewSelects({ rawFolder, zipPath } = {}) {
     if (!isAbs(rawFolder) || !isAbs(zipPath)) return fail('경로가 올바르지 않아요');
     if (!/\.zip$/i.test(zipPath)) return fail('zip 파일만 읽을 수 있어요');
     if (forbidden(rawFolder)) return fail('이 폴더는 원본 폴더로 쓸 수 없어요');
-    if (!(await isDir(rawFolder))) return fail('원본 폴더를 찾을 수 없어요');
+    const dir = await isDir(rawFolder);
+    if (dir === 'denied') return fail(DENIED_MSG);
+    if (!dir) return fail('원본 폴더를 찾을 수 없어요');
     const selectDir = selectDirFor(rawFolder);
-    const entries = await io('listZip')(zipPath);
-    const files = await io('walkFiles')(rawFolder, selectDir);
-    const existing = await io('listNames')(selectDir);
+    const entries = await io('listZip')(zipPath).catch(mapDenied);
+    const files = await io('walkFiles')(rawFolder, selectDir).catch(mapDenied);
+    const existing = await io('listNames')(selectDir).catch(mapDenied);
     const plan = planCopy({ entries, files, selectDir, existing });
     if (plan.duplicates.length) return { token: null, selectDir, plan };
     const token = d.randomUUID();
@@ -62,7 +72,8 @@ function createHandlers(deps = {}) {
     running.add(token);
     let r;
     try { r = await io('copyAll')(plan.copies, onProgress); } finally { running.delete(token); }
-    return { copied: r.copied.length, alreadyThere: r.alreadyThere, failed: r.failed };
+    const photos = r.copied.filter((n) => RAW_EXTS.includes(path.extname(n).toLowerCase())).length;
+    return { copied: r.copied.length, photos, alreadyThere: r.alreadyThere, failed: r.failed };
   }
 
   return { checkFolder, previewSelects, copySelects };

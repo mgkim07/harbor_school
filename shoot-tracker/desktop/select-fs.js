@@ -15,7 +15,8 @@ async function listZip(zipPath) {
     if (!['504b0304', '504b0506'].includes(magic.toString('hex'))) throw new Error('not zip');
     const { stdout } = await execFileP('/usr/bin/bsdtar', ['-tf', zipPath], { env: { ...process.env, LC_ALL: 'en_US.UTF-8' }, maxBuffer: 64 * 1024 * 1024 });
     return stdout.split('\n').filter(Boolean).map((s) => s.normalize('NFC'));
-  } catch {
+  } catch (err) {
+    if (err.code === 'EPERM' || err.code === 'EACCES') throw err; // 접근 거부는 handlers가 안내한다
     const e = new Error('zip 파일만 읽을 수 있어요');
     e.code = 'ZIP_ONLY';
     throw e;

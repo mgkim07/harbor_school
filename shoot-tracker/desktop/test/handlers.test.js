@@ -101,3 +101,30 @@ test('같은 토큰 동시 복사는 거부, 끝나면 다시 가능', async () 
   await h.copySelects(token, () => {});
   assert.equal(calls.copy.length, 2);
 });
+
+const DENIED = "맥이 이 폴더 접근을 막았어요. 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 '촬영 현황'을 허용해 주세요";
+const eperm = (code = 'EPERM') => async () => { throw Object.assign(new Error('operation not permitted'), { code }); };
+
+test('checkFolder: 접근 거부와 쓸 수 없는 폴더를 구분', async () => {
+  assert.deepEqual(await make({ stat: eperm() }).h.checkFolder('/Volumes/SSD1/a'), { exists: false, disk: 'SSD1', denied: true });
+  assert.deepEqual(await make({ stat: eperm('EACCES') }).h.checkFolder('/Users/me/raw'), { exists: false, disk: null, denied: true });
+  assert.deepEqual(await make().h.checkFolder('/Users/me'), { exists: false, disk: null, forbidden: true });
+  assert.deepEqual(await make().h.checkFolder('/Volumes'), { exists: false, disk: null, forbidden: true });
+});
+
+test('previewSelects: 접근 거부는 한국어 안내로', async () => {
+  await assert.rejects(make({ stat: eperm() }).h.previewSelects(ok), { message: DENIED });
+  for (const n of ['walkFiles', 'listNames', 'listZip']) {
+    await assert.rejects(make({ [n]: eperm(n === 'listZip' ? 'EACCES' : 'EPERM') }).h.previewSelects(ok), { message: DENIED }, n);
+  }
+  // 다른 오류는 그대로
+  await assert.rejects(make({ walkFiles: async () => { throw new Error('boom'); } }).h.previewSelects(ok), { message: 'boom' });
+});
+
+test('copySelects: 사진 수는 원본 확장자만 센다', async () => {
+  const { h } = make({ copyAll: async () => ({ copied: ['30D2111.RAF', '30D2111.xmp', 'A.cr3'], alreadyThere: [], failed: null }) });
+  const { token } = await h.previewSelects(ok);
+  const r = await h.copySelects(token, () => {});
+  assert.equal(r.copied, 3);
+  assert.equal(r.photos, 2);
+});

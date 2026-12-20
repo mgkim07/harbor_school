@@ -15,7 +15,8 @@ function senderOk(event) {
 
 app.whenReady().then(() => {
   if (!origin || url.includes(PLACEHOLDER)) {
-    dialog.showErrorBox('촬영 현황', '대시보드 주소가 설정되지 않았어요. desktop/config.json의 dashboardUrl을 채워 주세요.');
+    console.log('dashboardUrl이 비어 있음: desktop/config.json을 채우고 npm run dist로 다시 만드세요.');
+    dialog.showErrorBox('촬영 현황', '대시보드 주소가 설정되지 않은 설치 파일이에요. 관리자에게 주소를 넣어 다시 만든 설치 파일을 받아 주세요.');
     return app.quit();
   }
 
