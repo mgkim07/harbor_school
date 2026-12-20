@@ -17,7 +17,7 @@ function fakeFetch(url, opts) {
     db.rpc.push({ name: name.slice(4), ...body });
     if (name === 'rpc/add_review') {
       if (!db.review_queue.some((r) => r.gmail_message_id === body.p_message && r.kind === body.p_kind)) {
-        db.review_queue.push({ gmail_message_id: body.p_message, shoot_id: body.p_shoot, kind: body.p_kind, reason: body.p_reason });
+        db.review_queue.push({ gmail_message_id: body.p_message, shoot_id: body.p_shoot, kind: body.p_kind, reason: body.p_reason, candidate_shoot_ids: body.p_candidates, resolved_at: null });
       }
       return reply(200, null);
     }
@@ -32,6 +32,7 @@ function fakeFetch(url, opts) {
       if (v.startsWith('eq.')) rows = rows.filter((r) => String(r[k]) === v.slice(3));
       else if (v.startsWith('in.(')) rows = rows.filter((r) => v.slice(4, -1).split(',').includes(r[k]));
       else if (v === 'not.is.null') rows = rows.filter((r) => r[k] != null);
+      else if (v === 'is.null') rows = rows.filter((r) => r[k] == null);
     }
     return reply(200, rows);
   }
@@ -48,8 +49,8 @@ function fakeFetch(url, opts) {
 }
 
 const calEv = (id, desc, s, e) => ({ getId: () => id, getTitle: () => 'T', getDescription: () => desc, getStartTime: () => D(s), getEndTime: () => D(e) });
-const gmsg = (id, subject, date, from = 'me@co.com') => ({
-  getId: () => id, getFrom: () => from, getTo: () => 'c@x.com, d@x.com', getCc: () => '', getSubject: () => subject,
+const gmsg = (id, subject, date, from = 'me@co.com', draft = false) => ({
+  getId: () => id, isDraft: () => draft, getFrom: () => from, getTo: () => 'c@x.com, d@x.com', getCc: () => '', getSubject: () => subject,
   getPlainBody: () => 'body', getAttachments: () => [], getDate: () => D(date), getThread: () => ({ getId: () => 'th1' }),
 });
 
@@ -203,4 +204,83 @@ test('동기화 시작 시각(-600초) 이전의 옛 메일은 처리하지 않�
   gmailThreads = [{ getMessages: () => [gmsg('old', '[mgkim - 셀렉본] 옛 메일', '2026-11-01T00:00:00Z')] }];
   syncGmail(D('2026-12-06T00:00:00Z'));
   assert.equal(db.messages.length, 0); assert.equal(db.rpc.length, 0);
+});
+
+// ---- 브랜치 전체 리뷰 후 수정 ----
+test('임시보관(draft) 메일은 기록하지도 처리하지도 않는다', () => {
+  setupKnownThread();
+  gmailThreads = [{ getMessages: () => [gmsg('d1', '[mgkim - 셀렉본] 작성 중', '2026-12-05T00:00:00Z', 'me@co.com', true)] }];
+  syncGmail(D('2026-12-06T00:00:00Z'));
+  assert.equal(db.messages.length, 0); assert.equal(db.rpc.length, 0);
+  assert.equal(db.shoots[0].stage, '셀렉본 발송 대기');
+});
+
+test('캘린더 동기화는 resolve_review가 배운 고객 주소를 지우지 않고 합친다(소문자, 중복 제거)', () => {
+  db.shoots.push({ id: 's1', group_key: 'tag:룩북', tag: '룩북', stage: '촬영 대기', client_emails: ['learned@y.com', 'c@x.com'], title: 'T' });
+  calEvents = [calEv('e1', '#룩북<br>C@X.com', '2026-12-20T01:00:00Z', '2026-12-20T05:00:00Z')];
+  syncCalendar(D('2026-12-11T00:00:00Z'));
+  const up = reqs.find((r) => r.method === 'post' && r.path.startsWith('shoots'));
+  assert.deepEqual(up.body[0].client_emails, ['learned@y.com', 'c@x.com']);
+  assert.equal(up.body[0].missing_email, false);
+  // 캘린더에 주소가 없어도 배운 주소가 있으면 missing_email이 아니다
+  db.shoots[0].client_emails = ['learned@y.com'];
+  calEvents = [calEv('e1', '#룩북', '2026-12-20T01:00:00Z', '2026-12-20T05:00:00Z')];
+  reqs = [];
+  syncCalendar(D('2026-12-11T00:00:00Z'));
+  const up2 = reqs.find((r) => r.method === 'post' && r.path.startsWith('shoots'));
+  assert.deepEqual(up2.body[0].client_emails, ['learned@y.com']); assert.equal(up2.body[0].missing_email, false);
+});
+
+test('태그를 붙여 일정이 옮겨가 비게 된 event: 촬영 건은 취소된다', () => {
+  calEvents = [calEv('A', 'c@x.com', '2026-12-20T01:00:00Z', '2026-12-20T05:00:00Z')];
+  syncCalendar(D('2026-12-11T00:00:00Z'));
+  assert.equal(db.shoots.length, 1); assert.equal(db.shoots[0].group_key, 'event:A');
+  calEvents = [calEv('A', '#x c@x.com', '2026-12-20T01:00:00Z', '2026-12-20T05:00:00Z'),
+               calEv('B', '#x', '2026-12-21T01:00:00Z', '2026-12-21T05:00:00Z')];
+  syncCalendar(D('2026-12-11T00:00:00Z'));
+  const tagShoot = db.shoots.find((x) => x.group_key === 'tag:x');
+  assert.ok(db.shoot_events.every((e) => e.shoot_id === tagShoot.id));
+  const old = db.shoots.find((x) => x.group_key === 'event:A');
+  assert.equal(old.stage, '취소');
+  const rpc = db.rpc.find((r) => r.name === 'set_stage' && r.p_shoot === old.id);
+  assert.equal(rpc.p_actor, 'auto'); assert.equal(rpc.p_reason, '일정이 다른 촬영 건으로 옮겨짐');
+  // 다시 돌려도 더 부르지 않는다
+  const n = db.rpc.length;
+  syncCalendar(D('2026-12-11T00:00:00Z'));
+  assert.equal(db.rpc.length, n);
+});
+
+test('연결을 되돌린 스레드(미해결 which_shoot)에 새 메일이 오면 자동 연결하지 않고 같은 후보로 확인 필요', () => {
+  db.shoots.push({ id: 's1', stage: '고객 셀렉본 수신 대기', client_emails: ['c@x.com'], title: 'T', tag: null });
+  db.messages.push({ gmail_message_id: 'm0', gmail_thread_id: 'th1', direction: 'in', decision_reason: 'x' });
+  db.review_queue.push({ gmail_message_id: 'm0', kind: 'which_shoot', candidate_shoot_ids: ['s1'], resolved_at: null, reason: '연결 되돌림' });
+  gmailThreads = [{ getMessages: () => [gmsg('m1', 'Re: 사진', '2026-12-05T00:00:00Z', 'c@x.com')] }];
+  let calls = 0;
+  globalThis.decideMessage = () => { calls++; throw new Error('should not decide'); };
+  syncGmail(D('2026-12-06T00:00:00Z'));
+  globalThis.decideMessage = require('../decide.js').decideMessage;
+  assert.equal(calls, 0);
+  assert.equal(db.rpc.filter((r) => r.name === 'link_thread' || r.name === 'set_stage').length, 0);
+  const rv = db.review_queue.find((r) => r.gmail_message_id === 'm1');
+  assert.equal(rv.kind, 'which_shoot'); assert.deepEqual(rv.candidate_shoot_ids, ['s1']);
+  assert.ok(db.messages.find((m) => m.gmail_message_id === 'm1').decision_reason);
+  // 확인 항목이 해결되면 다시 평소대로 판단한다
+  db.review_queue.forEach((r) => { r.resolved_at = '2026-12-06'; });
+  gmailThreads = [{ getMessages: () => [gmsg('m2', 'Re: 사진', '2026-12-06T00:05:00Z', 'c@x.com')] }];
+  syncGmail(D('2026-12-06T00:10:00Z'));
+  assert.equal(db.rpc.filter((r) => r.name === 'link_thread').length, 1);
+});
+
+test('Gmail after:가 경계 초를 빼더라도(엄격한 >) 구간 시작 초의 메일을 놓치지 않는다', () => {
+  setupKnownThread();
+  const floorSec = Number(props.GMAIL_LAST_SYNC) - 600;
+  gmailThreads = [{ getMessages: () => [gmsg('edge', '[mgkim - 셀렉본] 경계', new Date(floorSec * 1000).toISOString())] }];
+  const loose = GmailApp.search;
+  GmailApp.search = (q, st, n) => {
+    const a = Number(/after:(\d+)/.exec(q)[1]) * 1000, b = Number(/before:(\d+)/.exec(q)[1]) * 1000;
+    return gmailThreads.filter((t) => t.getMessages().some((m) => m.getDate() > a && m.getDate() < b)).slice(st, st + n);
+  };
+  syncGmail(D('2026-12-01T01:00:00Z'));
+  GmailApp.search = loose;
+  assert.ok(db.messages.find((m) => m.gmail_message_id === 'edge' && m.decision_reason));
 });

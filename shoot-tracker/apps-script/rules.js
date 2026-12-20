@@ -37,7 +37,8 @@ function calendarUpdate(shoot, group, now) {
   const missingEmail = group.emails.length === 0;
   const live = group.events.filter((e) => !e.cancelled);
   if (cur === CANCELLED) return { stage: null, hasExtraEvent: false, missingEmail };
-  if (live.length === 0) return { stage: CANCELLED, hasExtraEvent: false, missingEmail };
+  // 완성본까지 보낸 건은 일정을 지워도 취소로 바꾸지 않는다(set_stage도 같은 규칙).
+  if (live.length === 0) return { stage: cur === '완성본 발송' ? null : CANCELLED, hasExtraEvent: false, missingEmail };
 
   const firstStart = Math.min(...live.map((e) => e.start));
   const lastEnd = Math.max(...live.map((e) => e.end));

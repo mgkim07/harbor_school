@@ -57,6 +57,8 @@ test('calendarUpdate: future event after 셀렉본 발송 대기 sets hasExtraEv
 test('calendarUpdate: all events cancelled → stage 취소', () => {
   const events = [ev('a','', undefined, undefined, true)];
   assert.equal(calendarUpdate(...mk('촬영 대기', events), D('2026-03-01T00:00:00Z')).stage, '취소');
+  assert.equal(calendarUpdate(...mk('리터칭 진행 중', events), D('2026-03-01T00:00:00Z')).stage, '취소');
+  assert.equal(calendarUpdate(...mk('완성본 발송', events), D('2026-03-01T00:00:00Z')).stage, null);
 });
 
 test('calendarUpdate: no emails → missingEmail true', () => {

@@ -41,7 +41,7 @@ function buildRequest(kind, payload, model) {
     },
     body: {
       model,
-      max_tokens: 2000,
+      max_tokens: 4000, // 생각(thinking) 토큰도 여기에 포함된다
       fallbacks: 'default',
       output_config: {
         effort: 'low',
@@ -56,6 +56,7 @@ function buildRequest(kind, payload, model) {
 function parseResponse(httpStatus, json, kind, allowedAnswers) {
   if (httpStatus !== 200) throw new ClaudeError('HTTP ' + httpStatus);
   if (!json || json.stop_reason === 'refusal') throw new ClaudeError('refusal');
+  if (json.stop_reason === 'max_tokens') throw new ClaudeError('응답이 잘림(max_tokens)');
   const block = (json.content || []).find((b) => b && b.type === 'text');
   if (!block) throw new ClaudeError('no text block');
   let o;

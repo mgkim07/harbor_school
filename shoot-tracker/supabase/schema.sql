@@ -159,10 +159,21 @@ end $$;
 create function set_stage(p_shoot uuid, p_to text, p_actor text, p_reason text, p_message text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_actor text := _check_caller(p_actor); v_from text;
+  v_order text[] := array['촬영 대기','촬영 중','셀렉본 발송 대기','고객 셀렉본 수신 대기','리터칭 진행 중','완성본 발송'];
 begin
   select stage into v_from from shoots where id = p_shoot for update;
   if not found then raise exception 'shoot not found'; end if;
   if v_from = p_to then return; end if;  -- 중복 실행 방지(기록·세부 단계 모두 건너뜀)
+  -- 자동 이동은 앞으로만(재시도로 옛 결정이 다시 와도 뒤로 가지 않게). 취소된 건은 그대로,
+  -- 자동 취소(캘린더·옮겨진 일정)는 완성본 발송 전까지만. 해당하지 않으면 기록 없이 건너뛴다.
+  if v_actor = 'auto' then
+    if v_from = '취소' then return; end if;
+    if p_to = '취소' then
+      if v_from = '완성본 발송' then return; end if;
+    elsif coalesce(array_position(v_order, p_to), 0) <= array_position(v_order, v_from) then
+      return;
+    end if;
+  end if;
   update shoots set stage = p_to, stage_changed_at = now() where id = p_shoot;
   insert into substeps (shoot_id, template_id, name, position)
     select p_shoot, t.id, t.name, t.position from substep_templates t where t.stage = p_to

@@ -47,13 +47,15 @@ function syncCalendar(now) {
       const row = byKey.get(g.key);
       const gone = row ? dbEvents.filter((x) => x.shoot_id === row.id && isGone(x)) : [];
       const goneEvents = gone.map((x) => ({ id: x.calendar_event_id, title: '', description: '', start: new Date(x.start_at), end: new Date(x.end_at), cancelled: true }));
-      const group = { ...g, events: [...g.events, ...goneEvents] };
+      // resolve_review가 배운 주소를 지우지 않도록 기존 주소와 합친다.
+      const emails = [...new Set([...((row && row.client_emails) || []), ...g.emails].map((e) => String(e).toLowerCase()))];
+      const group = { ...g, emails, events: [...g.events, ...goneEvents] };
       const upd = calendarUpdate(row ? camelShoot_(row) : { stage: '촬영 대기' }, group, now);
       let id = row && row.id;
       if (g.events.length) {
         const span = g.events;
         const out = dbUpsert('shoots', [{
-          group_key: g.key, tag: g.tag, title: g.title, client_emails: g.emails,
+          group_key: g.key, tag: g.tag, title: g.title, client_emails: emails,
           first_start: new Date(Math.min(...span.map((e) => e.start))).toISOString(),
           last_end: new Date(Math.max(...span.map((e) => e.end))).toISOString(),
           has_extra_event: upd.hasExtraEvent, missing_email: upd.missingEmail, // stage는 set_stage로만 바꾼다
@@ -65,6 +67,16 @@ function syncCalendar(now) {
       if (upd.stage) dbRpc('set_stage', { p_shoot: id, p_to: upd.stage, p_actor: 'auto', p_reason: '캘린더', p_message: null });
     } catch (e) {
       console.error('calendar group ' + g.key + ': ' + e.message);
+    }
+  }
+  // 태그를 붙여 일정이 다른 촬영 건으로 옮겨가면 'event:' 건에는 일정이 하나도 안 남는다. 후보에서 빠지도록 취소한다.
+  const owners = new Set(dbSelect('shoot_events', 'select=shoot_id').map((x) => x.shoot_id));
+  for (const r of shootRows) {
+    if (!r.group_key.startsWith('event:') || owners.has(r.id) || r.stage === CANCELLED || r.stage === '완성본 발송') continue;
+    try {
+      dbRpc('set_stage', { p_shoot: r.id, p_to: CANCELLED, p_actor: 'auto', p_reason: '일정이 다른 촬영 건으로 옮겨짐', p_message: null });
+    } catch (e) {
+      console.error('orphan shoot ' + r.group_key + ': ' + e.message);
     }
   }
 }
@@ -89,6 +101,12 @@ function selectByIds_(table, select, col, ids) {
   return out;
 }
 
+// 스레드의 메일들에 걸린 미해결 which_shoot 확인 항목.
+function openWhichShoot_(threadId) {
+  const ids = dbSelect('messages', 'select=gmail_message_id&gmail_thread_id=eq.' + encodeURIComponent(threadId)).map((x) => x.gmail_message_id);
+  return selectByIds_('review_queue', 'candidate_shoot_ids&kind=eq.which_shoot&resolved_at=is.null', 'gmail_message_id', ids);
+}
+
 const MAX_ATTEMPTS = 3;
 
 // prev: messages에 이미 있는 행(decision, attempts). 결정은 한 번만 하고 저장해 둔다.
@@ -98,8 +116,16 @@ function processMessage_(msg, threshold, prev) {
   let d = prev && prev.decision;
   if (!d) {
     const t0 = dbSelect('threads', 'select=shoot_id&gmail_thread_id=eq.' + encodeURIComponent(msg.threadId));
-    const active = dbSelect('shoots', 'select=*').filter((r) => r.stage !== '완성본 발송' && r.stage !== '취소').map(camelShoot_);
-    d = decideMessage(msg, { threadShootId: t0.length ? t0[0].shoot_id : null, activeShoots: active, threshold, ask: askClaude });
+    // 되돌린 연결(또는 미해결 어느 건 확인)이 스레드에 남아 있으면 자동 연결하지 않고 같은 후보로 확인 필요에 올린다.
+    const open = t0.length ? [] : openWhichShoot_(msg.threadId);
+    if (open.length) {
+      const cands = [...new Set(open.flatMap((x) => x.candidate_shoot_ids || []))];
+      const reason = '스레드에 미해결 연결 확인이 있음';
+      d = { shootId: null, linkThread: false, toStage: null, ignore: false, reason, review: { kind: 'which_shoot', candidateShootIds: cands, proposedStage: null, reason } };
+    } else {
+      const active = dbSelect('shoots', 'select=*').filter((r) => r.stage !== '완성본 발송' && r.stage !== '취소').map(camelShoot_);
+      d = decideMessage(msg, { threadShootId: t0.length ? t0[0].shoot_id : null, activeShoots: active, threshold, ask: askClaude });
+    }
     dbUpsert('messages', [{ ...base, decision: d }], 'gmail_message_id');
   }
   if (d.linkThread && d.shootId) {
@@ -137,11 +163,11 @@ const SLICE_SEC = 3600;
 const MIN_SLICE_SEC = 300;
 const RUN_BUDGET_MS = 4 * 60 * 1000;
 
-// 한 구간 [from, to)(초)의 스레드를 모두 읽는다. 5페이지가 꽉 차면 잘렸다는 뜻(capped).
+// 한 구간 [from, to)(초)의 스레드를 모두 읽는다. after:는 1초 앞당겨 경계의 메일을 놓치지 않는다(정확한 구간은 호출부에서 거른다). 5페이지가 꽉 차면 잘렸다는 뜻(capped).
 function searchSlice_(from, to) {
   const threads = [];
   for (let page = 0; page < MAX_PAGES; page++) {
-    const got = GmailApp.search('after:' + from + ' before:' + to + ' -in:spam -in:trash', page * 100, 100);
+    const got = GmailApp.search('after:' + (from - 1) + ' before:' + to + ' -in:spam -in:trash', page * 100, 100);
     threads.push(...got);
     if (got.length < 100) return { threads, capped: false };
   }
@@ -172,6 +198,7 @@ function syncGmail(now) {
     if (r.capped) console.error('Gmail slice ' + start + '-' + end + ' still capped at ' + MAX_PAGES * 100 + ' threads; some mail may be missed');
     const all = [];
     for (const th of r.threads) for (const m of th.getMessages()) {
+      if (m.isDraft()) continue; // 임시보관 메일은 아직 보낸 메일이 아니다
       const t = m.getDate().getTime();
       if (t >= start * 1000 && t < end * 1000 && t >= floor * 1000) all.push(toMsg_(m, me));
     }

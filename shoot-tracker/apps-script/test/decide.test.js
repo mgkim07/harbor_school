@@ -93,11 +93,21 @@ test('client zip while stage 고객 셀렉본 수신 대기 → 리터칭 진행
   assert.equal(d.toStage, '리터칭 진행 중'); assert.equal(d.review, null); assert.equal(f.calls.length, 0);
 });
 
-test('client zip while stage 촬영 대기 (reference files) → toStage null, no review', () => {
+test('client zip while stage 촬영 대기 → never auto-advances, review stage with proposed 리터칭 진행 중', () => {
   const f = mk('picks');
   const d = decideMessage(msg({ direction: 'in', from: 'a@c.com', attachmentNames: ['ref.zip'] }), ctx({
     threadShootId: 's1', activeShoots: [shoot('s1')], ask: f.ask }));
-  assert.equal(d.shootId, 's1'); assert.equal(d.toStage, null); assert.equal(d.review, null); assert.equal(f.calls.length, 0);
+  assert.equal(d.shootId, 's1'); assert.equal(d.toStage, null); assert.equal(f.calls.length, 0);
+  assert.equal(d.review.kind, 'stage'); assert.deepEqual(d.review.candidateShootIds, ['s1']);
+  assert.equal(d.review.proposedStage, '리터칭 진행 중'); assert.equal(d.review.reason, '셀렉본 수신 대기 전 단계에서 압축파일 회신');
+});
+
+test('client zip while stage 리터칭 진행 중 or later → no review (not forward)', () => {
+  for (const stage of ['리터칭 진행 중', '완성본 발송']) {
+    const d = decideMessage(msg({ direction: 'in', from: 'a@c.com', attachmentNames: ['a.zip'] }), ctx({
+      threadShootId: 's1', activeShoots: [shoot('s1', { stage })] }));
+    assert.equal(d.toStage, null); assert.equal(d.review, null);
+  }
 });
 
 test('client reply without zip → picks → advance; revision → review revision, stage unchanged; low → review stage', () => {

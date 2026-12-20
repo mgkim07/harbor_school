@@ -13,4 +13,4 @@ insert into check_kinds (kind, label) values
   ('tax_invoice', '세금계산서 발행 완료');
 
 -- 첫 관리자: 실행 전에 ADMIN_EMAIL_HERE를 실제 이메일로 바꾼다.
-insert into members (email, name, is_admin) values ('ADMIN_EMAIL_HERE', '관리자', true);
+insert into members (email, name, is_admin) values (lower('ADMIN_EMAIL_HERE'), '관리자', true);

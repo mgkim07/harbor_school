@@ -17,7 +17,7 @@ test('buildRequest headers & body', () => {
   assert.equal(r.headers['content-type'], 'application/json');
   assert.equal(r.body.model, 'claude-opus-5-5');
   assert.equal(r.body.fallbacks, 'default');
-  assert.equal(r.body.max_tokens, 2000);
+  assert.equal(r.body.max_tokens, 4000);
   assert.equal(r.body.output_config.effort, 'low');
   assert.equal(r.body.output_config.format.type, 'json_schema');
   assert.equal(r.body.output_config.format.schema.additionalProperties, false);
@@ -78,4 +78,9 @@ test('askClaude wraps fetch failures in ClaudeError', () => {
   try {
     assert.throws(() => askClaude('summary', { msg }, null), (e) => e instanceof ClaudeError && /DNS error/.test(e.message));
   } finally { delete globalThis.PropertiesService; delete globalThis.UrlFetchApp; }
+});
+
+test('parseResponse: stop_reason max_tokens → ClaudeError even with a text block', () => {
+  assert.throws(() => parseResponse(200, txt('{"answer":"select","confidence":0.9,"reason":"r"}', 'max_tokens'), 'outgoing_kind', null),
+    (e) => e instanceof ClaudeError && e.message === '응답이 잘림(max_tokens)');
 });
