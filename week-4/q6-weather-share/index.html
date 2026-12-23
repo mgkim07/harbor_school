@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>오늘 날씨</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <!-- ⚠️ 모든 CDN은 버전 고정. Babel은 반드시 7.x -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.25.9/babel.min.js"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none }
+    .no-scrollbar { scrollbar-width: none }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+    .fade-up { animation: fadeUp .3s ease-out both }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="root"></div>
+  <script type="text/babel">
+    // ========================================
+    // React Hooks Destructuring
+    // ========================================
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+    // ========================================
+    // 🌦️ Weather API (server.js → OpenWeatherMap)
+    // ========================================
+    const API_BASE_URL = '/api';
+
+    // server.js의 CITIES와 같은 id를 쓴다
+    const CITIES = [
+      { id: 'dongtan',   name: '동탄', region: '경기도 화성시' },
+      { id: 'seoul',     name: '서울', region: '서울특별시' },
+      { id: 'incheon',   name: '인천', region: '인천광역시' },
+      { id: 'gangneung', name: '강릉', region: '강원특별자치도' },
+      { id: 'daejeon',   name: '대전', region: '대전광역시' },
+      { id: 'daegu',     name: '대구', region: '대구광역시' },
+      { id: 'gwangju',   name: '광주', region: '광주광역시' },
+      { id: 'busan',     name: '부산', region: '부산광역시' },
+      { id: 'jeju',      name: '제주', region: '제주특별자치도' },
+    ];
+
+    const CONDITIONS = {
+      clear:  { label: '맑음',     icon: '☀️', nightIcon: '🌙', bg: 'from-sky-400 to-blue-600',     nightBg: 'from-indigo-900 to-slate-900' },
+      partly: { label: '구름 조금', icon: '🌤️', nightIcon: '☁️', bg: 'from-sky-400 to-slate-500',    nightBg: 'from-slate-800 to-indigo-950' },
+      cloudy: { label: '흐림',     icon: '☁️', nightIcon: '☁️', bg: 'from-slate-400 to-slate-600',  nightBg: 'from-slate-700 to-slate-900' },
+      rain:   { label: '비',       icon: '🌧️', nightIcon: '🌧️', bg: 'from-slate-500 to-slate-700',  nightBg: 'from-slate-800 to-gray-950' },
+      snow:   { label: '눈',       icon: '🌨️', nightIcon: '🌨️', bg: 'from-slate-500 to-sky-700',    nightBg: 'from-slate-700 to-sky-950' },
+    };
+    // 캐릭터 그림은 3장뿐이라 비·눈이 아니면 맑음 그림을 쓴다
+    const CHARACTERS = {
+      rain: { src: 'images/rain.webp', alt: '비 오는 날 우산을 쓴 날씨 캐릭터' },
+      snow: { src: 'images/snow.webp', alt: '눈 오는 날 눈송이를 받는 날씨 캐릭터' },
+    };
+    const SUNNY_CHARACTER = { src: 'images/sunny.webp', alt: '햇살 아래 서 있는 날씨 캐릭터' };
+    const LOADING_BG = 'from-slate-500 to-slate-700';
+
+    const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+    // 'YYYY-MM-DD' → 로컬 Date (UTC로 해석돼 하루 밀리는 것을 막는다)
+    const parseYMD = (s) => {
+      const [y, m, d] = s.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    };
+
+    async function fetchWeather(cityId, signal) {
+      let res;
+      try {
+        res = await fetch(`${API_BASE_URL}/weather?city=${encodeURIComponent(cityId)}`, { signal });
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        throw new Error('서버에 연결할 수 없어요. server.js가 실행 중인지 확인해 주세요.');
+      }
+      const body = await res.json().catch(() => null);
+      if (!body) throw new Error(`서버 응답을 읽을 수 없어요 (${res.status})`);
+      if (!res.ok || !body.success) throw new Error(body.message || `요청 실패 (${res.status})`);
+
+      const data = body.data;
+      return {
+        ...data,
+        updatedAt: new Date(data.updatedAt),
+        daily: data.daily.map((d) => ({ ...d, date: parseYMD(d.date) })),
+      };
+    }
+
+    // ========================================
+    // 🔧 Formatting Helpers
+    // ========================================
+    const toUnit = (c, unit) => (unit === 'F' ? Math.round(c * 9 / 5 + 32) : c);
+    const iconOf = (condition, night) => (night ? CONDITIONS[condition].nightIcon : CONDITIONS[condition].icon);
+    const pmGrade = (v) => (v <= 30 ? '좋음' : v <= 80 ? '보통' : v <= 150 ? '나쁨' : '매우나쁨');
+    const dayLabel = (date, i) => (i === 0 ? '오늘' : i === 1 ? '내일' : `${WEEKDAYS[date.getDay()]}요일`);
+    const bgOf = (current) => {
+      if (!current) return LOADING_BG;
+      const cond = CONDITIONS[current.condition];
+      return current.night ? cond.nightBg : cond.bg;
+    };
+
+    // ========================================
+    // 🎨 Design System Components
+    // ========================================
+    function Card({ children, className = '', as: Tag = 'section', ...rest }) {
+      return (
+        <Tag className={`rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 p-4 sm:p-5 ${className}`} {...rest}>
+          {children}
+        </Tag>
+      );
+    }
+
+    function CardTitle({ children }) {
+      return <h2 className="text-xs font-medium text-white/70 mb-3">{children}</h2>;
+    }
+
+    function Button({ children, variant = 'ghost', size = 'md', onClick, disabled, className = '', ...rest }) {
+      const variants = {
+        primary: 'bg-white text-slate-900 hover:bg-white/90',
+        secondary: 'bg-white/20 text-white hover:bg-white/30',
+        ghost: 'text-white/90 hover:bg-white/15',
+      };
+      const sizes = { sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm', lg: 'px-5 py-3 text-base' };
+      return (
+        <button type="button" onClick={onClick} disabled={disabled}
+          className={`rounded-full font-medium transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${variants[variant]} ${sizes[size]} ${className}`}
+          {...rest}>
+          {children}
+        </button>
+      );
+    }
+
+    function SegmentedControl({ options, value, onChange, label }) {
+      return (
+        <div role="radiogroup" aria-label={label} className="inline-flex rounded-full bg-white/15 p-0.5">
+          {options.map((o) => (
+            <button key={o.value} type="button" role="radio" aria-checked={value === o.value}
+              onClick={() => onChange(o.value)}
+              className={`px-3 py-1 text-sm rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white
+                ${value === o.value ? 'bg-white text-slate-900 font-semibold' : 'text-white/80 hover:text-white'}`}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    function Skeleton({ className = '' }) {
+      return <div className={`rounded-xl bg-white/20 animate-pulse ${className}`} />;
+    }
+
+    // ========================================
+    // 🧩 Common/Layout Components
+    // ========================================
+    function CitySearch({ onSelect }) {
+      const [query, setQuery] = useState('');
+      const [open, setOpen] = useState(false);
+      const [active, setActive] = useState(0);
+      const boxRef = useRef(null);
+
+      const matches = useMemo(() => {
+        const q = query.trim();
+        if (!q) return CITIES;
+        return CITIES.filter((c) => c.name.includes(q) || c.region.includes(q));
+      }, [query]);
+
+      useEffect(() => {
+        const close = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+      }, []);
+
+      const choose = (city) => { onSelect(city.id); setQuery(''); setOpen(false); };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, matches.length - 1)); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+        else if (e.key === 'Enter' && matches[active]) { choose(matches[active]); }
+        else if (e.key === 'Escape') { setOpen(false); }
+      };
+
+      return (
+        <div ref={boxRef} className="relative hidden sm:block sm:w-64">
+          <label htmlFor="city-search" className="sr-only">도시 검색</label>
+          <input id="city-search" type="search" value={query} placeholder="도시 검색 (예: 부산)" autoComplete="off"
+            role="combobox" aria-expanded={open} aria-controls="city-list"
+            aria-activedescendant={open && matches[active] ? `city-opt-${matches[active].id}` : undefined}
+            onFocus={() => setOpen(true)}
+            onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
+            onKeyDown={onKeyDown}
+            className="w-full rounded-full bg-white/20 placeholder-white/60 text-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-white/70" />
+          {open && (
+            <ul id="city-list" role="listbox"
+              className="absolute z-20 mt-2 w-full max-h-72 overflow-auto rounded-2xl bg-white text-slate-800 shadow-xl py-1">
+              {matches.length === 0 ? (
+                <li className="px-4 py-3 text-sm text-slate-500">"{query}"에 해당하는 도시가 없어요.</li>
+              ) : matches.map((c, i) => (
+                <li key={c.id} id={`city-opt-${c.id}`} role="option" aria-selected={i === active}
+                  onMouseDown={(e) => { e.preventDefault(); choose(c); }}
+                  onMouseEnter={() => setActive(i)}
+                  className={`px-4 py-2 cursor-pointer text-sm ${i === active ? 'bg-sky-50' : ''}`}>
+                  <span className="font-medium">{c.name}</span>
+                  <span className="ml-2 text-slate-400">{c.region}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    }
+
+    function Header({ onSelectCity, unit, onUnitChange }) {
+      return (
+        <header className="flex items-center gap-3 justify-between mb-4 sm:mb-6">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-semibold">오늘 날씨</h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <CitySearch onSelect={onSelectCity} />
+            <SegmentedControl label="온도 단위" value={unit} onChange={onUnitChange}
+              options={[{ value: 'C', label: '°C' }, { value: 'F', label: '°F' }]} />
+          </div>
+        </header>
+      );
+    }
+
+    function CityTabs({ cityId, onSelect }) {
+      return (
+        <nav aria-label="주요 도시" className="flex gap-1.5 overflow-x-auto no-scrollbar mb-3 -mx-1 px-1 py-1">
+          {CITIES.map((c) => (
+            <Button key={c.id} size="md" variant={c.id === cityId ? 'primary' : 'secondary'}
+              aria-current={c.id === cityId ? 'true' : undefined}
+              onClick={() => onSelect(c.id)} className="shrink-0">
+              {c.name}
+            </Button>
+          ))}
+        </nav>
+      );
+    }
+
+    // ========================================
+    // 📄 Page Sections
+    // ========================================
+    function CurrentWeather({ data, unit }) {
+      const { city, current, daily, updatedAt } = data;
+      const cond = CONDITIONS[current.condition];
+      const character = CHARACTERS[current.condition] || SUNNY_CHARACTER;
+      return (
+        <section className="fade-up flex flex-col items-center sm:flex-row sm:justify-center sm:gap-8" aria-live="polite">
+          <img src={character.src} alt={character.alt} width="800" height="800"
+            className="w-56 h-56 sm:w-72 sm:h-72 rounded-3xl object-cover shadow-lg" />
+          <div className="text-center sm:text-left mt-3 sm:mt-0">
+            <p className="text-xl sm:text-2xl font-medium">{city.name} <span className="text-sm font-normal text-white/80">{city.region}</span></p>
+            <p className="text-7xl sm:text-8xl font-light tabular-nums leading-tight">{toUnit(current.temp, unit)}°</p>
+            <p className="text-lg">{current.description || cond.label}</p>
+            <p className="mt-1 text-base">
+              최고 {toUnit(daily[0].hi, unit)}° · 최저 {toUnit(daily[0].lo, unit)}° · 체감 {toUnit(current.feelsLike, unit)}°
+            </p>
+            <p className="mt-1 text-xs text-white/80">
+              {updatedAt.getHours()}:{String(updatedAt.getMinutes()).padStart(2, '0')} 업데이트
+            </p>
+          </div>
+        </section>
+      );
+    }
+
+    function TodayOutfit({ outfit, temp, unit }) {
+      return (
+        <Card className="fade-up">
+          <h2 className="text-sm font-medium text-white/90 mb-1">오늘 뭐 입지?</h2>
+          <p className="text-xl font-semibold break-keep">
+            {outfit.clothes
+              ? `지금 ${toUnit(temp, unit)}°, 오늘은 ${outfit.clothes} 어때요?`
+              : '내옷장.md에서 이 기온에 맞는 옷을 찾지 못했어요.'}
+          </p>
+          <p className="mt-2 text-base">
+            {outfit.umbrella ? '☂️ 우산을 챙기세요' : '우산은 필요 없어요'}
+          </p>
+        </Card>
+      );
+    }
+
+    function HourlyForecast({ hourly, unit }) {
+      return (
+        <Card className="fade-up">
+          <CardTitle>3시간 간격 예보</CardTitle>
+          <ol className="flex gap-4 overflow-x-auto no-scrollbar pb-1" tabIndex={0} aria-label="앞으로 24시간 예보, 좌우로 스크롤">
+            {hourly.map((h, i) => (
+              <li key={i} className="shrink-0 w-14 flex flex-col items-center gap-1.5 text-sm">
+                <span className="text-white/80 text-xs whitespace-nowrap">{i === 0 ? '지금' : `${h.hour}시`}</span>
+                <span className="text-2xl" aria-label={CONDITIONS[h.condition].label}>{iconOf(h.condition, h.night)}</span>
+                {h.pop >= 30 && <span className="text-[11px] text-sky-200 -mt-1">{h.pop}%</span>}
+                <span className="font-medium tabular-nums">{toUnit(h.temp, unit)}°</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      );
+    }
+
+    function DailyForecast({ daily, unit }) {
+      const weekMin = Math.min(...daily.map((d) => d.lo));
+      const weekMax = Math.max(...daily.map((d) => d.hi));
+      const span = Math.max(weekMax - weekMin, 1);
+      return (
+        <Card className="fade-up">
+          <CardTitle>{daily.length}일 예보</CardTitle>
+          <ul className="divide-y divide-white/15">
+            {daily.map((d, i) => (
+              <li key={i} className="grid grid-cols-[3.5rem_2rem_2.5rem_1fr_2.5rem] items-center gap-2 py-2.5 text-sm">
+                <span className="font-medium">{dayLabel(d.date, i)}</span>
+                <span className="text-xl text-center" aria-label={CONDITIONS[d.condition].label}>{CONDITIONS[d.condition].icon}</span>
+                <span className="text-right text-white/60 tabular-nums">{toUnit(d.lo, unit)}°</span>
+                <span className="relative h-1.5 rounded-full bg-white/20" aria-hidden="true">
+                  <span className="absolute h-full rounded-full bg-gradient-to-r from-sky-300 to-amber-300"
+                    style={{ left: `${((d.lo - weekMin) / span) * 100}%`, width: `${Math.max(((d.hi - d.lo) / span) * 100, 3)}%` }} />
+                </span>
+                <span className="tabular-nums">{toUnit(d.hi, unit)}°</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      );
+    }
+
+    function DetailTile({ label, value, sub }) {
+      return (
+        <Card className="fade-up">
+          <p className="text-xs text-white/70">{label}</p>
+          <p className="mt-1 text-2xl font-medium tabular-nums">{value}</p>
+          {sub && <p className="mt-1 text-xs text-white/70">{sub}</p>}
+        </Card>
+      );
+    }
+
+    function WeatherDetails({ data }) {
+      const { current, city } = data;
+      return (
+        <div className="grid grid-cols-2 gap-3">
+          <DetailTile label="미세먼지" value={current.pm10 == null ? '정보 없음' : pmGrade(current.pm10)}
+            sub={current.pm10 == null ? undefined : `PM10 ${current.pm10}㎍/㎥`} />
+          <DetailTile label="가시거리" value={current.visibility == null ? '정보 없음' : `${current.visibility}km`} />
+          <DetailTile label="습도" value={`${current.humidity}%`} />
+          <DetailTile label="바람" value={`${current.wind}m/s`} sub={current.wind >= 5 ? '바람이 강해요' : '약한 바람'} />
+          <DetailTile label="일출" value={city.sunrise} />
+          <DetailTile label="일몰" value={city.sunset} />
+        </div>
+      );
+    }
+
+    function LoadingView() {
+      return (
+        <div className="space-y-4" role="status" aria-label="날씨 불러오는 중">
+          <div className="flex flex-col items-center py-8 gap-3">
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-24 w-48" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+          <Skeleton className="h-36" />
+          <div className="grid md:grid-cols-2 gap-4">
+            <Skeleton className="h-80" />
+            <Skeleton className="h-80" />
+          </div>
+        </div>
+      );
+    }
+
+    function ErrorView({ message, onRetry }) {
+      return (
+        <Card className="text-center py-12" role="alert">
+          <p className="text-4xl mb-3" aria-hidden="true">⚠️</p>
+          <p className="font-medium">날씨를 불러오지 못했어요</p>
+          <p className="text-sm text-white/70 mt-1">{message}</p>
+          <Button variant="primary" className="mt-5" onClick={onRetry}>다시 시도</Button>
+        </Card>
+      );
+    }
+
+    // ========================================
+    // 📄 Page Components
+    // ========================================
+    function WeatherPage({ cityId, unit, onCurrentChange }) {
+      const [state, setState] = useState({ status: 'loading', data: null, error: null });
+      const [reloadKey, setReloadKey] = useState(0);
+
+      useEffect(() => {
+        const controller = new AbortController();
+        setState((s) => ({ ...s, status: 'loading' }));
+        onCurrentChange(null);
+        fetchWeather(cityId, controller.signal)
+          .then((data) => {
+            setState({ status: 'ready', data, error: null });
+            onCurrentChange(data.current);
+          })
+          .catch((err) => {
+            if (err.name === 'AbortError') return;
+            setState({ status: 'error', data: null, error: err.message });
+          });
+        return () => controller.abort();
+      }, [cityId, reloadKey, onCurrentChange]);
+
+      if (state.status === 'loading') return <LoadingView />;
+      if (state.status === 'error') return <ErrorView message={state.error} onRetry={() => setReloadKey((k) => k + 1)} />;
+
+      const { data } = state;
+      return (
+        <main className="space-y-4">
+          <CurrentWeather data={data} unit={unit} />
+          <TodayOutfit outfit={data.outfit} temp={data.current.temp} unit={unit} />
+          <HourlyForecast hourly={data.hourly} unit={unit} />
+          <div className="grid md:grid-cols-2 gap-4">
+            <DailyForecast daily={data.daily} unit={unit} />
+            <WeatherDetails data={data} />
+          </div>
+          <div className="text-center pt-2">
+            <Button size="sm" onClick={() => setReloadKey((k) => k + 1)}>↻ 새로고침</Button>
+          </div>
+        </main>
+      );
+    }
+
+    // ========================================
+    // 🚀 App Component
+    // ========================================
+    function usePersistentState(key, initial) {
+      const [value, setValue] = useState(() => localStorage.getItem(key) ?? initial);
+      useEffect(() => { localStorage.setItem(key, value); }, [key, value]);
+      return [value, setValue];
+    }
+
+    function App() {
+      const [cityId, setCityId] = useState('dongtan'); // 열 때마다 우리 동네부터
+      const [unit, setUnit] = usePersistentState('weather.unit', 'C');
+
+      // 배경은 불러온 현재 날씨·낮밤에 맞춘다 (불러오는 중에는 중립색)
+      const [current, setCurrent] = useState(null);
+      const bg = bgOf(current);
+
+      const selectCity = useCallback((id) => setCityId(id), [setCityId]);
+
+      return (
+        <div className={`min-h-screen bg-gradient-to-b ${bg} text-white transition-colors duration-700`}>
+          <div className="max-w-4xl mx-auto px-4 py-6 sm:py-10">
+            <Header onSelectCity={selectCity} unit={unit} onUnitChange={setUnit} />
+            <CityTabs cityId={cityId} onSelect={selectCity} />
+            <WeatherPage cityId={cityId} unit={unit} onCurrentChange={setCurrent} />
+            <footer className="mt-10 text-center text-xs text-white/60">
+              날씨 정보 제공: OpenWeatherMap, Open-Meteo · 같은 도시는 10분마다 새로 받아와요
+            </footer>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // Rendering
+    // ========================================
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
