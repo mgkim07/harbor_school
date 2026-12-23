@@ -2,3 +2,4 @@ node_modules
 .claude
 .env*
 server.test.js
+대화기록

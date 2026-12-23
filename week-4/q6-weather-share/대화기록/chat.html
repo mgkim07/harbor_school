@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>동탄 날씨앱 대화 기록</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1080px;font:30px/1.55 "Apple SD Gothic Neo",sans-serif;color:#1f2a37;word-break:keep-all;overflow-wrap:anywhere}
+section{background:#f1f5f9;padding:48px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;justify-content:space-between;color:#526070;font-size:26px;padding-bottom:20px;border-bottom:2px solid #d5dde6}
+.who{font-size:26px;font-weight:700;color:#526070}
+.right{align-self:flex-end}
+.me{align-self:flex-end;max-width:900px;background:#24527a;color:#fff;border-radius:28px 28px 6px 28px;padding:28px 34px;white-space:pre-wrap;font-weight:500}
+.file{align-self:flex-end;border:2px dashed #9fb0c0;border-radius:18px;padding:12px 24px;font-size:26px;color:#526070}
+.ai{max-width:940px;background:#fff;border:2px solid #d5dde6;border-radius:28px 28px 28px 6px;padding:28px 34px}
+.ai ul{padding-left:32px}.ai li+li{margin-top:8px}
+.pics{display:flex;gap:14px;margin-top:22px}.pics img{flex:1;min-width:0;border-radius:14px}
+.shot{display:block;width:420px;margin:22px auto 0;border-radius:24px}
+.check{width:984px;max-width:none;border:4px solid #1c7a4d}
+.check h2{font-size:38px;line-height:1.4;color:#14633d;margin-bottom:18px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:14px 0;border-top:2px solid #dde5ec}
+th{font-weight:500}td{text-align:right;font-weight:700;color:#14633d;white-space:nowrap}
+.note{margin-top:18px;font-size:26px;color:#526070}
+</style></head><body>
+<section><header><b>동탄 날씨앱 만들기</b><span>1 / 4</span></header>
+<div class="who right">나</div>
+<div class="me">내옷장.md 를 만들어 줘. 롱패딩은 영하일 때, 코트, 일반 패딩은 0~10도, 후드, 맨투맨티, 니트는 10~18도, 반팔은 23도 이상.</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai">내옷장.md를 만들었습니다. 18~23도에 입을 옷이 비어 있습니다. 어떤 옷을 입으시나요?</div>
+<div class="who right">나</div>
+<div class="me">긴팔, 셔츠</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai">18~23도에 긴팔, 셔츠를 추가했습니다. 이제 빈 구간이 없습니다.</div></section>
+
+<section><header><b>동탄 날씨앱 만들기</b><span>2 / 4</span></header>
+<div class="who right">나</div>
+<div class="file">내 사진 1장 첨부 (여기서는 뺐어요)</div>
+<div class="me">그 기준은 적당히 알아서 정해줘.
+
+그리고 week-3/weather-app 에서 만든 날씨앱을 업그레이드해 줘 (없으면 새로 만들어 줘).
+
+- 동네: [동탄] 지금 날씨와 오늘 최고, 최저 기온
+- 「오늘 뭐 입지?」: 내옷장.md 를 읽고 기온에 맞는 내 옷을 골라 추천 한 줄, 우산이 필요한지
+- 날씨 캐릭터: 첨부한 사진을 귀여운 캐릭터로 바꿔서 맑음, 비, 눈 그림 3장을 images 폴더에 만들고, 지금 날씨에 맞는 그림을 보여 줘 (3장만, 그림 키는 .env 에 있는 걸 써 줘)
+- 휴대폰 화면에서 보기 좋게
+
+날씨 API 키는 화면 코드(index.html)에 절대 넣지 말고, 서버에서 환경변수로만 써 줘.</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai"><ul><li>동탄 날씨, 옷 추천, 우산 안내, 날씨 캐릭터를 넣었습니다.</li><li>날씨 API 키는 서버에서만 환경변수로 읽습니다.</li></ul>
+<div class="pics"><img src="../images/sunny.webp" alt="맑음 캐릭터"><img src="../images/rain.webp" alt="비 캐릭터"><img src="../images/snow.webp" alt="눈 캐릭터"></div></div></section>
+
+<section><header><b>동탄 날씨앱 만들기</b><span>3 / 4</span></header>
+<div class="who right">나</div>
+<div class="me">`main` 브랜치로 전환해 주세요. 그리고 「Vercel 에 배포해 줘. 날씨 API 키는 Vercel 환경변수에 넣어 줘」</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai"><ul><li>main 브랜치로 전환하고 배포했습니다.<br><b>q6-weather-share.vercel.app</b></li><li>날씨 API 키는 Vercel 환경변수에 비밀 값으로 넣었습니다.</li></ul>
+<img class="shot" src="앱화면.png" alt="배포된 날씨앱 휴대폰 화면"></div></section>
+
+<section><header><b>동탄 날씨앱 만들기</b><span>4 / 4</span></header>
+<div class="who right">나</div>
+<div class="me">커밋하고 브라우저로 배포된 주소를 열고, 페이지 소스와 네트워크 기록에 날씨 API 키가 보이는지 확인해 줘</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai check"><h2>페이지 소스와 네트워크 기록 어디에도 날씨 API 키는 보이지 않습니다.</h2>
+<table>
+<tr><th>페이지 소스와 화면에 그려진 내용</th><td>키 없음</td></tr>
+<tr><th>네트워크 요청 주소</th><td>키 없음</td></tr>
+<tr><th>날씨 API 응답 내용과 헤더</th><td>키 없음</td></tr>
+<tr><th>브라우저 저장소와 쿠키</th><td>키 없음</td></tr>
+<tr><th>공개된 서버 코드 (/server.js)</th><td>키 없음</td></tr>
+</table>
+<p class="note">페이지, 날씨 응답, 서버 코드는 실제 키 값과도 대조했습니다. OpenWeatherMap 호출은 서버에서만 일어나 브라우저 기록에 남지 않습니다.</p></div>
+<div class="who right">나</div>
+<div class="me">푸시해 줘</div>
+<div class="who">Claude (답변 요약)</div>
+<div class="ai">GitHub main에 푸시했습니다. (커밋 cd9fe2d)</div></section>
+</body></html>
