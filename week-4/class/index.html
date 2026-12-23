@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>오늘의 사진 갤러리</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.25.9/babel.min.js"></script>
+</head>
+<body class="bg-stone-50 text-stone-800">
+  <div id="root"></div>
+  <script type="text/babel">
+    // ========================================
+    // React Hooks
+    // ========================================
+    const { useState, useEffect, useMemo } = React;
+
+    // 사진은 Picsum(무료 사진 서비스)에서 작가 이름과 함께 받아온다
+    const PHOTO_API = 'https://picsum.photos/v2/list?page=3&limit=12';
+    const photoUrl = (id, w, h) => `https://picsum.photos/id/${id}/${w}/${h}`;
+
+    // ========================================
+    // 🎨 Design System Components
+    // ========================================
+    function Button({ variant = 'primary', size = 'md', className = '', ...props }) {
+      const variants = {
+        primary: 'bg-stone-900 text-white hover:bg-stone-700',
+        secondary: 'bg-white text-stone-800 border border-stone-300 hover:bg-stone-100',
+        ghost: 'text-stone-600 hover:bg-stone-200',
+      };
+      const sizes = { sm: 'px-3 py-1.5 text-sm', md: 'px-4 py-2', lg: 'px-6 py-3 text-lg' };
+      return (
+        <button
+          className={`rounded-full font-medium transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${variants[variant]} ${sizes[size]} ${className}`}
+          {...props}
+        />
+      );
+    }
+
+    function Card({ className = '', children }) {
+      return <div className={`bg-white rounded-2xl shadow-sm overflow-hidden ${className}`}>{children}</div>;
+    }
+
+    function Modal({ isOpen, onClose, title, children }) {
+      useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e) => e.key === 'Escape' && onClose();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [isOpen, onClose]);
+
+      if (!isOpen) return null;
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+          <div
+            role="dialog" aria-modal="true" aria-label={title}
+            className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {children}
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // 🧩 Layout Components
+    // ========================================
+    function Header({ likedCount }) {
+      return (
+        <header className="max-w-6xl mx-auto px-4 pt-12 pb-8 sm:pt-16">
+          <p className="text-sm text-stone-500">하버스쿨 4주차 수업</p>
+          <h1 className="mt-2 text-3xl sm:text-5xl font-bold tracking-tight">오늘의 사진 갤러리</h1>
+          <p className="mt-3 text-stone-600">
+            사진을 눌러 크게 보고, 마음에 드는 사진에 하트를 눌러 보세요. 지금 좋아요 {likedCount}장.
+          </p>
+        </header>
+      );
+    }
+
+    function Footer() {
+      return (
+        <footer className="max-w-6xl mx-auto px-4 py-10 text-sm text-stone-500">
+          사진 출처: <a className="underline" href="https://picsum.photos" target="_blank" rel="noreferrer">Lorem Picsum</a>
+        </footer>
+      );
+    }
+
+    // ========================================
+    // 📄 Page Components
+    // ========================================
+    function GalleryPage() {
+      const [photos, setPhotos] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [error, setError] = useState(null);
+      const [liked, setLiked] = useState(() => new Set(JSON.parse(localStorage.getItem('liked') || '[]')));
+      const [onlyLiked, setOnlyLiked] = useState(false);
+      const [selected, setSelected] = useState(null);
+
+      useEffect(() => {
+        fetch(PHOTO_API)
+          .then((res) => { if (!res.ok) throw new Error(res.status); return res.json(); })
+          .then(setPhotos)
+          .catch(setError)
+          .finally(() => setLoading(false));
+      }, []);
+
+      useEffect(() => { localStorage.setItem('liked', JSON.stringify([...liked])); }, [liked]);
+
+      const toggleLike = (id) => setLiked((prev) => {
+        const next = new Set(prev);
+        next.has(id) ? next.delete(id) : next.add(id);
+        return next;
+      });
+
+      const visible = useMemo(
+        () => (onlyLiked ? photos.filter((p) => liked.has(p.id)) : photos),
+        [photos, liked, onlyLiked]
+      );
+
+      return (
+        <>
+          <Header likedCount={liked.size} />
+          <main className="max-w-6xl mx-auto px-4">
+            <div className="flex gap-2 mb-6">
+              <Button variant={onlyLiked ? 'secondary' : 'primary'} size="sm" onClick={() => setOnlyLiked(false)}>전체</Button>
+              <Button variant={onlyLiked ? 'primary' : 'secondary'} size="sm" onClick={() => setOnlyLiked(true)}>좋아요한 사진</Button>
+            </div>
+
+            {loading && <p className="py-20 text-center text-stone-500">사진을 불러오는 중이에요…</p>}
+            {error && <p className="py-20 text-center text-red-600">사진을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</p>}
+            {!loading && !error && visible.length === 0 && (
+              <p className="py-20 text-center text-stone-500">아직 좋아요한 사진이 없어요.</p>
+            )}
+
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visible.map((p) => (
+                <li key={p.id}>
+                  <Card>
+                    <button className="block w-full focus:outline-none focus-visible:ring-4 focus-visible:ring-stone-400" onClick={() => setSelected(p)}>
+                      <img src={photoUrl(p.id, 600, 400)} alt={`${p.author}의 사진`} loading="lazy" className="w-full aspect-[3/2] object-cover hover:scale-105 transition duration-300" />
+                    </button>
+                    <div className="flex items-center justify-between px-4 py-3">
+                      <span className="text-sm text-stone-600 truncate">📷 {p.author}</span>
+                      <Button variant="ghost" size="sm" aria-pressed={liked.has(p.id)} aria-label="좋아요" onClick={() => toggleLike(p.id)}>
+                        {liked.has(p.id) ? '❤️' : '🤍'}
+                      </Button>
+                    </div>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          </main>
+
+          <Modal isOpen={!!selected} onClose={() => setSelected(null)} title={selected ? `${selected.author}의 사진` : ''}>
+            {selected && (
+              <>
+                <img src={photoUrl(selected.id, 1200, 800)} alt={`${selected.author}의 사진`} className="w-full aspect-[3/2] object-cover" />
+                <div className="flex items-center justify-between p-4">
+                  <span className="font-medium">📷 {selected.author}</span>
+                  <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>닫기</Button>
+                </div>
+              </>
+            )}
+          </Modal>
+          <Footer />
+        </>
+      );
+    }
+
+    // ========================================
+    // 🚀 App Component
+    // ========================================
+    function App() {
+      return <GalleryPage />;
+    }
+
+    // ========================================
+    // Rendering
+    // ========================================
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

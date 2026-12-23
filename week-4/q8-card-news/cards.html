@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>건축, 인테리어 사진가에게 고객들이 자주 묻는 3가지</title>
+<style>
+  :root { --cream: #f6eddd; --shade: #e9dac1; --ink: #3a2a1f; --clay: #a4512d; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #fff; font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: var(--ink); word-break: keep-all; }
+  .card { position: relative; width: 1080px; height: 1350px; padding: 110px 96px; overflow: hidden; background: var(--cream); }
+  /* 로고: 흰 여백은 잘라 내고, multiply 로 흰 바탕을 없앤다 */
+  .card::after { content: ""; position: absolute; right: 60px; bottom: 44px; width: 260px; height: 57px; background: url(images/logo.jpg) -24px -129px / 309px 309px no-repeat; mix-blend-mode: multiply; }
+  h1, h2 { font-weight: 800; letter-spacing: -0.035em; line-height: 1.26; text-wrap: balance; }
+  h1 { font-size: 104px; }
+  h2 { font-size: 88px; }
+  p { font-size: 48px; font-weight: 500; line-height: 1.5; letter-spacing: -0.02em; text-wrap: pretty; }
+  p + p { margin-top: 26px; }
+  b { color: var(--clay); font-weight: inherit; }
+  .cover { background: linear-gradient(#f6eddde6, #f6edddb3 45%, #f6eddd00 75%), url(images/cover.jpg) center / cover; }
+  .cover p { margin-top: 36px; font-size: 44px; max-width: 520px; text-wrap: balance; }
+  .q { display: flex; flex-direction: column; padding-bottom: 156px; }
+  .q h2 b { display: block; }
+  .q svg { width: 888px; height: 460px; margin: auto 0; }
+  svg { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+  .shade { fill: var(--shade); stroke: none; }
+  .clay { stroke: var(--clay); }
+  .clayfill { fill: var(--clay); stroke: none; }
+  .end { display: flex; flex-direction: column; justify-content: space-between; }
+  .end .room { width: 888px; height: 400px; }
+  .end p { display: flex; align-items: center; gap: 28px; font-size: 60px; font-weight: 800; color: var(--clay); }
+  .end p svg { width: 60px; height: 80px; }
+</style>
+</head>
+<body>
+
+<section class="card cover">
+  <h1>촬영 맡기기 전, 이&nbsp;<b>3가지</b>부터 물어보세요</h1>
+  <p>건축, 인테리어 사진가에게 고객들이 자주 묻는 질문</p>
+</section>
+
+<section class="card q">
+  <h2><b>Q1.</b> 촬영비는 얼마인가요?</h2>
+  <!-- 평면도: 빗금 친 방은 촬영이 필요 없는 곳 -->
+  <svg viewBox="0 0 888 500" aria-hidden="true">
+    <defs><pattern id="hatch" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V22" stroke="#a4512d" stroke-width="5"/></pattern></defs>
+    <path class="shade" d="M24 24H864V476H24z"/>
+    <path fill="#f6eddd" stroke="none" d="M564 24H864V230H564z"/>
+    <path fill="url(#hatch)" stroke="none" d="M564 24H864V230H564z"/>
+    <path d="M330 476H24V24H864V476H430M564 24V110M564 200V300M564 390V476M564 230H864M24 300H190M290 300H330V476"/>
+    <path d="M430 476A100 100 0 0 0 330 376M564 110A90 90 0 0 0 474 200H564M564 390A90 90 0 0 0 654 300H564" stroke-width="4"/>
+  </svg>
+  <div>
+    <p>평수만으로는 정해지지 않습니다.</p>
+    <p>공간의 구조와 크기, 촬영이 필요 없는 곳까지 알려주시면 견적이 정확해져요.</p>
+  </div>
+</section>
+
+<section class="card q">
+  <h2><b>Q2.</b> 촬영은 얼마나 걸리나요?</h2>
+  <!-- 시계: 9시부터 6시간은 색칠, 8시간까지는 빗금 -->
+  <svg viewBox="0 0 888 500" aria-hidden="true">
+    <circle class="shade" cx="444" cy="250" r="236"/>
+    <path class="clayfill" opacity=".5" d="M444 250H264A180 180 0 0 1 624 250z"/>
+    <path fill="url(#hatch)" stroke="none" d="M444 250H624A180 180 0 0 1 534 406z"/>
+    <circle cx="444" cy="250" r="236"/>
+    <path d="M444 55L444 38M542 81L550 66M613 152L628 144M639 250L656 250M613 348L628 356M542 419L550 434M444 445L444 462M346 419L338 434M275 348L260 356M249 250L232 250M275 152L260 144M346 81L338 66"/>
+    <path d="M444 250V100M444 250H550" stroke-width="16"/>
+    <circle cx="444" cy="250" r="16" fill="#3a2a1f" stroke="none"/>
+  </svg>
+  <div>
+    <p>30평대 사진 촬영이라면 6~8시간 정도가 한 기준입니다.</p>
+    <p>디테일이 많거나, 연출 촬영까지 찍으면 더 길어져요.</p>
+  </div>
+</section>
+
+<section class="card q">
+  <h2><b>Q3.</b> 받은 사진, 마음대로 써도 되나요?</h2>
+  <!-- 사진과 계약서 -->
+  <svg viewBox="0 0 888 500" aria-hidden="true">
+    <path class="shade" d="M24 64H484V436H24z"/>
+    <path d="M24 64H484V436H24zM64 104H444V396H64z"/>
+    <path d="M164 396V250A90 90 0 0 1 344 250V396"/>
+    <circle class="clayfill" cx="392" cy="160" r="22"/>
+    <path fill="#f6eddd" d="M564 24H800L864 88V476H564z"/>
+    <path d="M800 24V88H864M614 150H814M614 210H814M614 270H744" />
+    <path class="clay" d="M614 400C650 330 672 330 664 384S700 410 724 368S750 392 814 384"/>
+  </svg>
+  <div>
+    <p>촬영비를 내도 저작권은 사진가에게 있어요.</p>
+    <p>어디에, 언제까지 쓸지 계약서에 적어 두세요.</p>
+  </div>
+</section>
+
+<section class="card end">
+  <h1><b>비용, 시간, 사용&nbsp;범위.</b><br>이 3가지만 먼저&nbsp;정하면 촬영이&nbsp;쉬워져요.</h1>
+  <!-- 완성된 공간: 아치와 햇빛 -->
+  <svg class="room" viewBox="0 0 888 400" aria-hidden="true">
+    <path class="shade" d="M314 380V200A130 130 0 0 1 574 200V380z"/>
+    <path d="M24 380H864M314 380V200A130 130 0 0 1 574 200V380"/>
+    <circle class="clayfill" cx="444" cy="190" r="44"/>
+  </svg>
+  <p><svg viewBox="0 0 60 80" aria-hidden="true"><path class="clayfill" d="M4 0H56V78L30 56L4 78z"/></svg>저장해 두세요</p>
+</section>
+
+</body>
+</html>
