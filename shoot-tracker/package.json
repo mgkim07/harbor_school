@@ -1,5 +1,0 @@
-{
-  "name": "shoot-tracker",
-  "private": true,
-  "scripts": { "test": "node --test apps-script/test dashboard/test desktop/test" }
-}
