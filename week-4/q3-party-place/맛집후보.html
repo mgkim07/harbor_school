@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잠실 연말 모임 맛집 비교표</title>
+<style>
+  :root { --ink:#1d2a26; --sub:#56645f; --line:#d5ddd8; --bg:#f3f6f3; --pine:#1f5a47; --pick:#e4efe8; --warn:#9a3b1f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif; word-break:keep-all; overflow-wrap:anywhere; }
+  main { max-width:1200px; margin:0 auto; padding:40px 24px 48px; }
+  h1 { margin:0 0 4px; font-size:32px; line-height:1.3; letter-spacing:-.02em; }
+  .cond { margin:0 0 24px; color:var(--sub); }
+  .pick { background:var(--pine); color:#fff; border-radius:12px; padding:24px 28px; margin-bottom:24px; display:grid; grid-template-columns:1fr 1fr; gap:12px 40px; }
+  .pick h2 { margin:0 0 8px; font-size:26px; line-height:1.3; }
+  .pick h3 { margin:0 0 4px; font-size:16px; }
+  .pick p, .pick ol { margin:0; }
+  .pick ol { padding-left:20px; }
+  .pick a { color:#fff; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); }
+  caption { text-align:left; font-weight:700; font-size:18px; padding-bottom:8px; }
+  th, td { padding:14px 12px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); font-size:15px; }
+  thead th { color:var(--sub); font-size:14px; white-space:nowrap; }
+  tbody th { font-size:17px; line-height:1.4; width:150px; }
+  tbody tr:first-child { background:var(--pick); }
+  .rank { display:block; color:var(--pine); font-size:14px; }
+  .star { font-weight:700; white-space:nowrap; }
+  small { display:block; color:var(--sub); font-size:13px; }
+  .bad { color:var(--warn); }
+  td a { color:var(--pine); font-weight:700; white-space:nowrap; }
+  a:focus-visible { outline:3px solid #d08a1d; outline-offset:2px; }
+  .note { margin:16px 0 0; color:var(--sub); font-size:14px; }
+  @media (max-width:900px) {
+    main { padding:24px 16px 32px; }
+    h1 { font-size:26px; }
+    .pick { grid-template-columns:1fr; padding:20px; }
+    table, caption, tbody, tr, th, td { display:block; width:auto; }
+    table { background:none; border:0; }
+    thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    tbody tr { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-bottom:12px; }
+    tbody th, td { border:0; padding:5px 0; }
+    td { display:grid; grid-template-columns:76px 1fr; gap:8px; }
+    td::before { content:attr(data-l); color:var(--sub); font-size:14px; }
+  }
+  @media print { @page { size:A4 landscape; margin:10mm; } body { background:#fff; } main { padding:0; } .pick { print-color-adjust:exact; -webkit-print-color-adjust:exact; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>잠실 연말 모임, 어디로 갈까</h1>
+  <p class="cond">2026년 12월 31일 목요일 저녁, 6명, 1인 5만 원 이하, 단체석과 주차 필요</p>
+
+  <section class="pick">
+    <div>
+      <h2>1등은 진지아</h2>
+      <p>인스타그램 #잠실맛집의 12월 글에 소개됐고 주차가 무료입니다. 룸이 있고 팀 회식을 했다는 12월 블로그 후기가 있으며, 한상 A와 B 모두 5만 원 아래입니다. 송리단길이라 모이기도 좋습니다.</p>
+    </div>
+    <div>
+      <h3>예약 전화로 물어볼 것 (<a href="tel:02-418-5354">02-418-5354</a>)</h3>
+      <ol>
+        <li>12월 31일 저녁 영업과 연말 메뉴</li>
+        <li>6명이 앉을 룸이나 자리</li>
+        <li>주차 가능한 대수</li>
+        <li>한상 가격이 1인 기준인지</li>
+      </ol>
+    </div>
+  </section>
+
+  <table>
+    <caption>후보 5곳 비교</caption>
+    <thead>
+      <tr><th scope="col">가게</th><th scope="col">대표 메뉴와 가격</th><th scope="col">별점</th><th scope="col">한 줄 분위기</th><th scope="col">단체석</th><th scope="col">주차</th><th scope="col">아쉬운 점</th><th scope="col">링크</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row"><span class="rank">1등</span>진지아</th>
+        <td data-l="메뉴"><span>한상 A 36,000원<br>한상 B 44,000원</span></td>
+        <td data-l="별점"><span><span class="star">4.0</span><small>후기 265</small></span></td>
+        <td data-l="분위기"><span>1·2층 주택을 고친 아늑한 중식당</span></td>
+        <td data-l="단체석"><span>룸·팀 회식 후기 있음<small>6인석은 전화 확인</small></span></td>
+        <td data-l="주차"><span>무료<small>대수는 모름</small></span></td>
+        <td data-l="아쉬운 점"><span class="bad">단품으로 시키면 싼 편은 아님</span></td>
+        <td data-l="링크"><a href="https://place.map.kakao.com/219797863" target="_blank" rel="noopener" aria-label="진지아 카카오맵">카카오맵</a></td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="rank">2등</span>숯불 류화 방이본점</th>
+        <td data-l="메뉴"><span>마늘 갈비살 주물럭 400g 49,900원</span></td>
+        <td data-l="별점"><span><span class="star">5.0</span><small>후기 356</small></span></td>
+        <td data-l="분위기"><span>깔끔하고 테이블 간격이 넉넉한 소고깃집</span></td>
+        <td data-l="단체석"><span>단체 이용·예약 가능 후기</span></td>
+        <td data-l="주차"><span>무료<small>옆에 유료 주차장</small></span></td>
+        <td data-l="아쉬운 점"><span class="bad">가게 주차가 3대뿐이라는 후기</span></td>
+        <td data-l="링크"><a href="https://place.map.kakao.com/681556005" target="_blank" rel="noopener" aria-label="숯불 류화 카카오맵">카카오맵</a></td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="rank">3등</span>화반 방이점</th>
+        <td data-l="메뉴"><span>화반세트(3인) 62,000원</span></td>
+        <td data-l="별점"><span><span class="star">4.5</span><small>후기 240</small></span></td>
+        <td data-l="분위기"><span>고기를 구워 주는 넓고 편한 삼겹살집</span></td>
+        <td data-l="단체석"><span>회식 후기 있음<small>6인석은 전화 확인</small></span></td>
+        <td data-l="주차"><span>무료 주차타워<small>SUV·대형차 불가 후기</small></span></td>
+        <td data-l="아쉬운 점"><span class="bad">붙박이 소파석이 좁다는 후기</span></td>
+        <td data-l="링크"><a href="https://place.map.kakao.com/374002462" target="_blank" rel="noopener" aria-label="화반 방이점 카카오맵">카카오맵</a></td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="rank">4등</span>옥돌현옥</th>
+        <td data-l="메뉴"><span>한우어복쟁반 75,000원<br>평양냉면 15,000원</span></td>
+        <td data-l="별점"><span><span class="star">4.0</span><small>후기 189</small></span></td>
+        <td data-l="분위기"><span>넓고 쾌적한 평양냉면집</span></td>
+        <td data-l="단체석"><span>단체석·룸 있음</span></td>
+        <td data-l="주차"><span>1시간 무료<small>이후 30분당 500원</small></span></td>
+        <td data-l="아쉬운 점"><span class="bad">문정동이라 잠실에서 떨어져 있음</span></td>
+        <td data-l="링크"><a href="https://place.map.kakao.com/1267900736" target="_blank" rel="noopener" aria-label="옥돌현옥 카카오맵">카카오맵</a></td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="rank">5등</span>방이샤브샤브칼국수 방이본점</th>
+        <td data-l="메뉴"><span>버섯칼국수 11,000원<br>소고기 1인분 10,000원</span></td>
+        <td data-l="별점"><span><span class="star">4.5</span><small>후기 249</small></span></td>
+        <td data-l="분위기"><span>깔끔하고 든든한 동네 샤브샤브집</span></td>
+        <td data-l="단체석"><span>단체석 있음</span></td>
+        <td data-l="주차"><span>유료<small>발렛 3,000원</small></span></td>
+        <td data-l="아쉬운 점"><span class="bad">술을 팔지 않는다는 후기</span></td>
+        <td data-l="링크"><a href="https://place.map.kakao.com/16790592" target="_blank" rel="noopener" aria-label="방이샤브샤브칼국수 카카오맵">카카오맵</a></td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="note">2026년 12월 23~24일 카카오맵 기준입니다. 12월 31일 당일 영업시간은 다섯 곳 모두 확인하지 못했으니 예약할 때 물어보세요.</p>
+</main>
+</body>
+</html>
